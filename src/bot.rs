@@ -1,0 +1,1588 @@
+//! [`DingTalkBot`]：把“收”和“发”封装在一起，全部原生实现，不调用 dws.exe。
+//!
+//! - 收：[`dingtalk::event`] 个人事件订阅 + Stream 长连接 → [`BotEvent`] / 中间件 / 路由
+//! - 发：[`dingtalk::chat`] 构造参数 → MCP `send_personal_message` 等工具
+//!
+//! 处理链：原始事件 → [`Message`] → 去重 / 过滤自己 → 中间件 → 路由（hear / fallback）。
+//! 写操作受 `dry_run` 控制：dry_run 时只解析目标、拼好参数并记日志，不发请求。
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+use anyhow::{bail, Result};
+use regex::Regex;
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+use crate::dingtalk::chat::{self, MsgOpts, ResolvedTarget};
+use crate::dingtalk::event::{self, EventClient, EventHub, HubEvent, ListenTarget, StreamState};
+use crate::dingtalk::resolver::{self, Need};
+use crate::dingtalk::{DingTalk, DtError, DtResult, ToolCaller};
+use crate::message::{Message, MessageType};
+use crate::send::group_of;
+use crate::util::{hash_key, now_iso, pid_alive, BoxFuture};
+
+pub use crate::dingtalk::chat::Target;
+
+/* ------------------------------------------------------------------ */
+/* 类型                                                                */
+/* ------------------------------------------------------------------ */
+
+/// 构造参数。
+#[derive(Debug, Clone)]
+pub struct BotOptions {
+    /// 登录态目录，默认与 dws 共用（`%DWS_CONFIG_DIR%` 或 `%USERPROFILE%\.dws`）。
+    pub config_dir: Option<PathBuf>,
+    /// profile 选择器（多组织时用），同 `dws --profile`。
+    pub profile: Option<String>,
+    /// true = 写操作只记日志不执行。
+    pub dry_run: bool,
+    /// 消息是否带 AI 角标，默认 false。
+    pub ai_tag: bool,
+    /// 设置后把 in/out/skip/fail 写成 `<log_dir>/YYYY-MM-DD.jsonl`。
+    pub log_dir: Option<PathBuf>,
+    /// 日志是否记录正文，默认 true。
+    pub log_content: bool,
+    /// 设置后启用单实例锁。
+    pub lock_file: Option<PathBuf>,
+    /// 记录本进程创建的事件订阅，下次启动时清理异常退出遗留的订阅。
+    pub subscription_state_file: Option<PathBuf>,
+    /// 是否把自己发出的消息也交给处理链，默认 false。
+    pub handle_self: bool,
+    /// 建订阅 / 长连接连续失败的最大重试次数，默认 5。
+    pub max_restarts: u32,
+    /// 单次 MCP 调用超时，默认 30 秒。
+    pub timeout: Duration,
+    /// 工作目录：发送本地文件 / Markdown 图片、下载资源的相对路径都相对它（且不能越出它）。
+    pub cwd: PathBuf,
+}
+
+impl Default for BotOptions {
+    fn default() -> Self {
+        BotOptions {
+            config_dir: None,
+            profile: None,
+            dry_run: false,
+            ai_tag: false,
+            log_dir: None,
+            log_content: true,
+            lock_file: None,
+            subscription_state_file: None,
+            handle_self: false,
+            max_restarts: 5,
+            timeout: Duration::from_secs(30),
+            cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        }
+    }
+}
+
+/// 发送选项。不同方法只用其中相关的字段。
+#[derive(Debug, Clone, Default)]
+pub struct SendOptions {
+    /// 幂等键原文；同一个键服务端只接收一次。省略则随机。
+    pub key: Option<String>,
+    /// 覆盖 [`BotOptions::ai_tag`]。
+    pub ai_tag: Option<bool>,
+    /// 群聊 @ 的 openDingTalkId。
+    pub at_open_dingtalk_ids: Vec<String>,
+    /// 群聊 @所有人。
+    pub at_all: bool,
+    /// markdown 标题。
+    pub title: Option<String>,
+    /// reply：源消息所在会话（校验用，可省略）。
+    pub conversation_id: Option<String>,
+    /// reply：单聊引用回复，对方 openDingTalkId（会校验与源消息会话一致）。
+    pub open_dingtalk_id: Option<String>,
+    /// reply：在话题（Thread）内回复。
+    pub in_thread: bool,
+    /// reply：源消息还不是话题时先转成话题（需 in_thread）。
+    pub create_thread: bool,
+    /// reply：期望的话题 ID（校验用）。
+    pub thread_id: Option<String>,
+    /// send_text / send_markdown / reply：等待服务端确认送达（最多约 2 秒）。
+    pub wait_delivery: bool,
+    /// send_file：`file` | `audio` | `video`（服务端都按文件消息发送）。
+    pub msg_type: Option<String>,
+    /// send_group_invite：有效秒数，0 为永久。
+    pub expires_seconds: Option<u64>,
+    /// send_card
+    pub card_summary: Option<String>,
+    /// send_card
+    pub support_forward: bool,
+}
+
+/// 企业机器人（`bot/*`）发送目标。
+#[derive(Debug, Clone, Default)]
+pub struct BotTarget {
+    pub group: Option<String>,
+    pub groups: Vec<String>,
+    pub user_ids: Vec<String>,
+    pub open_dingtalk_ids: Vec<String>,
+}
+
+/// 企业机器人发送内容。
+#[derive(Debug, Clone)]
+pub enum BotContent {
+    /// 按 markdown 发送
+    Text(String),
+    Markdown(String),
+    /// 网络图片（http/https，不含凭据）
+    ImageUrl(String),
+    /// 工作目录内的本地文件（只能发给一个群或一个人）
+    File(String),
+}
+
+/// Webhook 发送内容。
+#[derive(Debug, Clone)]
+pub enum WebhookContent {
+    Text(String),
+    Markdown {
+        title: Option<String>,
+        markdown: String,
+    },
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WebhookOptions {
+    pub at_mobiles: Vec<String>,
+    pub at_user_ids: Vec<String>,
+    pub at_all: bool,
+}
+
+/// 监听参数，对应 `dws event +listen-im`。
+#[derive(Debug, Clone)]
+pub struct ListenSpec {
+    /// all-direct | all-group | at-me | sender | group
+    pub kind: String,
+    /// message, reaction, read, recall（at-me / all-* 只支持 message）
+    pub events: Vec<String>,
+    /// kind=sender 时三选一
+    pub open_dingtalk_id: Option<String>,
+    pub user_id: Option<String>,
+    pub user_query: Option<String>,
+    /// kind=group 时二选一
+    pub chat_id: Option<String>,
+    pub chat_query: Option<String>,
+    /// 关键词过滤（逗号分隔），仅 message，服务端过滤
+    pub query: Option<String>,
+}
+
+impl ListenSpec {
+    pub fn new(kind: &str) -> Self {
+        ListenSpec {
+            kind: kind.to_string(),
+            events: vec!["message".into()],
+            open_dingtalk_id: None,
+            user_id: None,
+            user_query: None,
+            chat_id: None,
+            chat_query: None,
+            query: None,
+        }
+    }
+}
+
+/// 当前登录用户。
+#[derive(Debug, Clone, Serialize)]
+pub struct UserInfo {
+    pub user_id: Option<String>,
+    pub name: Option<String>,
+    pub corp_id: Option<String>,
+    pub corp_name: Option<String>,
+}
+
+/// 监听状态变化。
+#[derive(Debug, Clone)]
+pub struct ListenerStatus {
+    /// 监听 kind；长连接自身的状态用 `"stream"`。
+    pub kind: String,
+    /// subscribing | ready | info | error | exit
+    pub state: &'static str,
+    pub line: Option<String>,
+    pub subscribe_ids: Vec<String>,
+}
+
+/// bot 发出的事件，用 [`DingTalkBot::on`] 订阅。
+#[derive(Debug, Clone)]
+pub enum BotEvent {
+    Ready {
+        user: UserInfo,
+        self_open_id: Option<String>,
+    },
+    Stop,
+    Listener(ListenerStatus),
+    /// 每条日志记录（in / out / skip / fail）。
+    Log(Value),
+    Error(String),
+    /// 每个去重后的事件（含自己发出的）。
+    Event(Arc<Message>),
+    /// 自己发出的消息。
+    SelfMessage(Arc<Message>),
+    /// 进入处理链的文本消息。
+    Message(Arc<Message>),
+    Reaction(Arc<Message>),
+    Read(Arc<Message>),
+    Recall(Arc<Message>),
+    Member(Arc<Message>),
+    Other(Arc<Message>),
+}
+
+/// 一次 API 调用的结果。
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ApiResult {
+    pub ok: bool,
+    /// 业务数据（MCP 工具返回的 JSON）。
+    pub data: Option<Value>,
+    pub error: Option<String>,
+    /// 服务端错误码（如有）。
+    pub error_code: Option<String>,
+    /// dry_run 模式下未执行。
+    pub dry_run: bool,
+    /// 服务端返回 “Request is repeated”：同一幂等键已发过。
+    pub already_sent: bool,
+    /// 调用的工具（`product/tool`）。
+    pub tool: Option<String>,
+    /// 实际参数（写操作填写）。
+    pub arguments: Option<Value>,
+}
+
+/// 兼容 dws-bot 的名字。
+pub type RunResult = ApiResult;
+
+impl ApiResult {
+    pub fn err(e: &DtError) -> ApiResult {
+        ApiResult {
+            ok: false,
+            error: Some(e.message.clone()),
+            error_code: e.code.clone(),
+            ..Default::default()
+        }
+    }
+
+    pub fn invalid(msg: &str) -> ApiResult {
+        ApiResult {
+            ok: false,
+            error: Some(msg.to_string()),
+            ..Default::default()
+        }
+    }
+}
+
+type Middleware = Arc<dyn Fn(Arc<Message>, Next) -> BoxFuture<()> + Send + Sync>;
+type Handler = Arc<dyn Fn(Arc<Message>) -> BoxFuture<()> + Send + Sync>;
+type Subscriber = Arc<dyn Fn(&BotEvent) + Send + Sync>;
+
+/// 路由匹配方式。`&str` / `String` = 包含匹配，`Regex` = 正则，`Predicate` = 自定义。
+pub enum Pattern {
+    Contains(String),
+    Regex(Regex),
+    Predicate(Arc<dyn Fn(&Message) -> bool + Send + Sync>),
+}
+
+impl From<&str> for Pattern {
+    fn from(s: &str) -> Self {
+        Pattern::Contains(s.to_string())
+    }
+}
+
+impl From<String> for Pattern {
+    fn from(s: String) -> Self {
+        Pattern::Contains(s)
+    }
+}
+
+impl From<Regex> for Pattern {
+    fn from(r: Regex) -> Self {
+        Pattern::Regex(r)
+    }
+}
+
+impl Pattern {
+    pub fn predicate<F: Fn(&Message) -> bool + Send + Sync + 'static>(f: F) -> Self {
+        Pattern::Predicate(Arc::new(f))
+    }
+}
+
+struct Route {
+    pattern: Pattern,
+    handler: Handler,
+}
+
+/// 中间件里的“下一步”。调用 `next.run().await` 继续处理链；不调用即拦截。
+pub struct Next {
+    chain: Arc<Vec<Middleware>>,
+    index: usize,
+    msg: Arc<Message>,
+    called: Arc<AtomicBool>,
+}
+
+impl Next {
+    pub async fn run(self) {
+        self.called.store(true, Ordering::SeqCst);
+        run_chain(self.chain, self.index, self.msg).await;
+    }
+}
+
+fn run_chain(chain: Arc<Vec<Middleware>>, i: usize, msg: Arc<Message>) -> BoxFuture<()> {
+    Box::pin(async move {
+        if i >= chain.len() {
+            return;
+        }
+        let called = Arc::new(AtomicBool::new(false));
+        let next = Next {
+            chain: chain.clone(),
+            index: i + 1,
+            msg: msg.clone(),
+            called: called.clone(),
+        };
+        (chain[i])(msg.clone(), next).await;
+        if !called.load(Ordering::SeqCst) && i + 1 < chain.len() {
+            if let Some(reason) = msg.skip_reason() {
+                msg.bot().log_skip(&msg, &reason);
+            }
+        }
+    })
+}
+
+struct ListenerEntry {
+    id: u64,
+    spec: ListenSpec,
+    stopped: AtomicBool,
+    subscribed: Mutex<Vec<String>>,
+}
+
+/// 监听句柄，可单独停止。
+#[derive(Clone)]
+pub struct ListenerHandle {
+    entry: Arc<ListenerEntry>,
+    bot: DingTalkBot,
+}
+
+impl ListenerHandle {
+    pub fn kind(&self) -> &str {
+        &self.entry.spec.kind
+    }
+
+    /// 已创建的订阅 ID。
+    pub fn subscribe_ids(&self) -> Vec<String> {
+        self.entry.subscribed.lock().unwrap().clone()
+    }
+
+    /// 停止这个监听并取消它的订阅。
+    pub async fn stop(&self) {
+        self.entry.stopped.store(true, Ordering::SeqCst);
+        if let Some(hub) = self.bot.hub() {
+            hub.unsubscribe(self.entry.id).await;
+        }
+        self.entry.subscribed.lock().unwrap().clear();
+    }
+}
+
+struct Inner {
+    opts: BotOptions,
+    caller: Arc<dyn ToolCaller>,
+    dt: Option<DingTalk>,
+    self_open_id: RwLock<Option<String>>,
+    user: RwLock<Option<UserInfo>>,
+    middlewares: RwLock<Vec<Middleware>>,
+    routes: RwLock<Vec<Arc<Route>>>,
+    fallback: RwLock<Option<Handler>>,
+    listeners: Mutex<Vec<Arc<ListenerEntry>>>,
+    next_listener: AtomicU64,
+    hub: Mutex<Option<Arc<EventHub>>>,
+    hub_init: tokio::sync::Mutex<()>,
+    connected: AtomicBool,
+    stream_failures: AtomicU32,
+    seen: Mutex<HashMap<String, Instant>>,
+    /// 本程序发出的正文指纹（sha1 → 时间），用来识别回流的自己的回复。
+    echoes: Mutex<HashMap<String, Instant>>,
+    stopping: AtomicBool,
+    subscribers: RwLock<Vec<Subscriber>>,
+    lock_held: AtomicBool,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        release_lock(&self.opts, &self.lock_held);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* DingTalkBot                                                         */
+/* ------------------------------------------------------------------ */
+
+/// 钉钉本人身份收发框架。克隆开销很小（内部是 `Arc`）。
+#[derive(Clone)]
+pub struct DingTalkBot {
+    inner: Arc<Inner>,
+}
+
+impl DingTalkBot {
+    /// 使用本机登录态（与 dws 共用）。
+    pub fn new(opts: BotOptions) -> Self {
+        let dt = DingTalk::new(opts.config_dir.clone(), opts.profile.clone(), opts.timeout);
+        let caller: Arc<dyn ToolCaller> = Arc::new(dt.mcp().clone());
+        Self::build(opts, caller, Some(dt))
+    }
+
+    /// 自定义工具调用（测试、代理等）。这种方式没有登录态，不能 `start` / `listen`。
+    pub fn with_caller(opts: BotOptions, caller: Arc<dyn ToolCaller>) -> Self {
+        Self::build(opts, caller, None)
+    }
+
+    fn build(opts: BotOptions, caller: Arc<dyn ToolCaller>, dt: Option<DingTalk>) -> Self {
+        DingTalkBot {
+            inner: Arc::new(Inner {
+                opts,
+                caller,
+                dt,
+                self_open_id: RwLock::new(None),
+                user: RwLock::new(None),
+                middlewares: RwLock::new(Vec::new()),
+                routes: RwLock::new(Vec::new()),
+                fallback: RwLock::new(None),
+                listeners: Mutex::new(Vec::new()),
+                next_listener: AtomicU64::new(1),
+                hub: Mutex::new(None),
+                hub_init: tokio::sync::Mutex::new(()),
+                connected: AtomicBool::new(false),
+                stream_failures: AtomicU32::new(0),
+                seen: Mutex::new(HashMap::new()),
+                echoes: Mutex::new(HashMap::new()),
+                stopping: AtomicBool::new(false),
+                subscribers: RwLock::new(Vec::new()),
+                lock_held: AtomicBool::new(false),
+            }),
+        }
+    }
+
+    pub fn options(&self) -> &BotOptions {
+        &self.inner.opts
+    }
+
+    /// 底层钉钉客户端（`with_caller` 构造时为 None）。
+    pub fn dingtalk(&self) -> Option<&DingTalk> {
+        self.inner.dt.as_ref()
+    }
+
+    pub fn caller(&self) -> &dyn ToolCaller {
+        self.inner.caller.as_ref()
+    }
+
+    pub fn self_open_id(&self) -> Option<String> {
+        self.inner.self_open_id.read().unwrap().clone()
+    }
+
+    /// 手动设置本人 openDingTalkId（离线测试用；正常由 start() 探测）。
+    pub fn set_self_open_id(&self, id: Option<String>) {
+        *self.inner.self_open_id.write().unwrap() = id;
+    }
+
+    pub fn user(&self) -> Option<UserInfo> {
+        self.inner.user.read().unwrap().clone()
+    }
+
+    fn hub(&self) -> Option<Arc<EventHub>> {
+        self.inner.hub.lock().unwrap().clone()
+    }
+
+    /* ---------------- 生命周期 ---------------- */
+
+    /// 校验登录、探测本人 openDingTalkId。监听前必须调用。
+    pub async fn start(&self) -> Result<()> {
+        let o = &self.inner.opts;
+        let Some(dt) = &self.inner.dt else {
+            bail!("with_caller 构造的 bot 没有登录态，不能 start");
+        };
+        if let Some(dir) = &o.log_dir {
+            std::fs::create_dir_all(dir)?;
+        }
+        if let Some(f) = &o.lock_file {
+            if !self.acquire_lock() {
+                bail!("已有实例在运行（{}）", f.display());
+            }
+        }
+        let me = match dt.whoami().await {
+            Ok(me) => me,
+            Err(e) => bail!("未登录或登录已失效，先执行 ding-bot login（{e}）"),
+        };
+        let nz = |s: &str| (!s.is_empty()).then(|| s.to_string());
+        let user = UserInfo {
+            user_id: nz(&me.user_id),
+            name: nz(&me.user_name),
+            corp_id: nz(&me.corp_id),
+            corp_name: nz(&me.corp_name),
+        };
+        *self.inner.user.write().unwrap() = Some(user.clone());
+
+        let self_id = match dt.self_open_dingtalk_id(&me).await {
+            Ok(id) => Some(id),
+            Err(e) => {
+                self.emit_error(format!("探测本人 openDingTalkId 失败: {e}"));
+                None
+            }
+        };
+        self.set_self_open_id(self_id.clone());
+        if self_id.is_none() && !o.handle_self {
+            bail!("无法探测本人 openDingTalkId，无法过滤自己发出的消息，拒绝启动");
+        }
+        self.emit(&BotEvent::Ready {
+            user,
+            self_open_id: self_id,
+        });
+        Ok(())
+    }
+
+    /// 停止全部监听、取消订阅并释放锁。
+    pub async fn stop(&self) {
+        self.inner.stopping.store(true, Ordering::SeqCst);
+        let entries: Vec<_> = self.inner.listeners.lock().unwrap().clone();
+        for e in &entries {
+            e.stopped.store(true, Ordering::SeqCst);
+        }
+        if let Some(hub) = self.hub() {
+            hub.shutdown().await;
+        }
+        for e in &entries {
+            e.subscribed.lock().unwrap().clear();
+            self.status(&e.spec.kind, "exit", None, vec![]);
+        }
+        release_lock(&self.inner.opts, &self.inner.lock_held);
+        self.emit(&BotEvent::Stop);
+    }
+
+    /* ---------------- 处理链注册 ---------------- */
+
+    /// 中间件：`|msg, next| async move { ...; next.run().await; }`。不调 `next.run()` 即拦截。
+    pub fn middleware<F, Fut>(&self, f: F) -> &Self
+    where
+        F: Fn(Arc<Message>, Next) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let mw: Middleware = Arc::new(move |m, n| Box::pin(f(m, n)));
+        self.inner.middlewares.write().unwrap().push(mw);
+        self
+    }
+
+    /// 文本路由，按注册顺序匹配，第一条命中即停。
+    pub fn hear<P, F, Fut>(&self, pattern: P, handler: F) -> &Self
+    where
+        P: Into<Pattern>,
+        F: Fn(Arc<Message>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let handler: Handler = Arc::new(move |m| Box::pin(handler(m)));
+        self.inner.routes.write().unwrap().push(Arc::new(Route {
+            pattern: pattern.into(),
+            handler,
+        }));
+        self
+    }
+
+    /// 没有 hear 命中时执行。
+    pub fn fallback<F, Fut>(&self, handler: F) -> &Self
+    where
+        F: Fn(Arc<Message>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let handler: Handler = Arc::new(move |m| Box::pin(handler(m)));
+        *self.inner.fallback.write().unwrap() = Some(handler);
+        self
+    }
+
+    /// 订阅事件。没有任何订阅者时，Error 会打印到 stderr。
+    pub fn on<F: Fn(&BotEvent) + Send + Sync + 'static>(&self, f: F) -> &Self {
+        self.inner.subscribers.write().unwrap().push(Arc::new(f));
+        self
+    }
+
+    pub fn emit(&self, ev: &BotEvent) {
+        let subs: Vec<Subscriber> = self.inner.subscribers.read().unwrap().clone();
+        if subs.is_empty() {
+            if let BotEvent::Error(e) = ev {
+                eprintln!("[bot:error] {e}");
+            }
+            return;
+        }
+        for s in subs {
+            s(ev);
+        }
+    }
+
+    fn emit_error(&self, e: impl Into<String>) {
+        self.emit(&BotEvent::Error(e.into()));
+    }
+
+    fn status(&self, kind: &str, state: &'static str, line: Option<String>, ids: Vec<String>) {
+        self.emit(&BotEvent::Listener(ListenerStatus {
+            kind: kind.to_string(),
+            state,
+            line,
+            subscribe_ids: ids,
+        }));
+    }
+
+    /* ---------------- 监听 ---------------- */
+
+    /// 开始一个监听（需在 tokio 运行时内调用）。可多次调用监听不同目标；所有监听共用一条长连接。
+    pub fn listen(&self, spec: ListenSpec) -> ListenerHandle {
+        let entry = Arc::new(ListenerEntry {
+            id: self.inner.next_listener.fetch_add(1, Ordering::SeqCst),
+            spec,
+            stopped: AtomicBool::new(false),
+            subscribed: Mutex::new(Vec::new()),
+        });
+        self.inner.listeners.lock().unwrap().push(entry.clone());
+        let bot = self.clone();
+        let e = entry.clone();
+        tokio::spawn(async move { bot.listener_task(e).await });
+        ListenerHandle {
+            entry,
+            bot: self.clone(),
+        }
+    }
+
+    fn should_stop(&self, entry: &ListenerEntry) -> bool {
+        self.inner.stopping.load(Ordering::SeqCst) || entry.stopped.load(Ordering::SeqCst)
+    }
+
+    /// 首次监听时建立 EventHub（一条长连接）。
+    async fn ensure_hub(&self) -> DtResult<Arc<EventHub>> {
+        let _g = self.inner.hub_init.lock().await;
+        if let Some(h) = self.hub() {
+            return Ok(h);
+        }
+        let dt = self
+            .inner
+            .dt
+            .as_ref()
+            .ok_or_else(|| DtError::validation("with_caller 构造的 bot 不能监听"))?;
+        let client = Arc::new(EventClient::new(dt.session().clone()).await?);
+        let (hub, mut rx) = EventHub::new(client, self.inner.opts.subscription_state_file.clone());
+        hub.cleanup_leftovers().await;
+        hub.start();
+        *self.inner.hub.lock().unwrap() = Some(hub.clone());
+        let bot = self.clone();
+        let hub2 = hub.clone();
+        tokio::spawn(async move {
+            while let Some(ev) = rx.recv().await {
+                bot.on_hub_event(&hub2, ev).await;
+            }
+        });
+        Ok(hub)
+    }
+
+    async fn on_hub_event(&self, hub: &Arc<EventHub>, ev: HubEvent) {
+        match ev {
+            HubEvent::Record {
+                kind,
+                record,
+                listener,
+            } => {
+                let alive = self
+                    .inner
+                    .listeners
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|e| e.id == listener && !e.stopped.load(Ordering::SeqCst));
+                if alive && !self.inner.stopping.load(Ordering::SeqCst) {
+                    let bot = self.clone();
+                    tokio::spawn(async move { bot.dispatch(record, &kind).await });
+                }
+            }
+            HubEvent::Warn(w) => self.status("stream", "info", Some(w), vec![]),
+            HubEvent::State(StreamState::Connected) => {
+                self.inner.connected.store(true, Ordering::SeqCst);
+                self.inner.stream_failures.store(0, Ordering::SeqCst);
+                self.status("stream", "ready", Some("长连接已建立".into()), vec![]);
+                let entries: Vec<_> = self.inner.listeners.lock().unwrap().clone();
+                for e in entries {
+                    let ids = e.subscribed.lock().unwrap().clone();
+                    if !ids.is_empty() && !e.stopped.load(Ordering::SeqCst) {
+                        self.status(&e.spec.kind, "ready", None, ids);
+                    }
+                }
+            }
+            HubEvent::State(StreamState::Reconnecting { reason, delay }) => {
+                self.inner.connected.store(false, Ordering::SeqCst);
+                self.status(
+                    "stream",
+                    "info",
+                    Some(format!("{reason}，{} 秒后重连", delay.as_secs())),
+                    vec![],
+                );
+            }
+            HubEvent::State(StreamState::Fatal(reason)) => {
+                self.inner.connected.store(false, Ordering::SeqCst);
+                let n = self.inner.stream_failures.fetch_add(1, Ordering::SeqCst) + 1;
+                self.emit_error(format!("[stream] {reason}"));
+                if n > self.inner.opts.max_restarts && !self.inner.stopping.load(Ordering::SeqCst) {
+                    self.emit_error(format!(
+                        "[stream] 连续失败 {n} 次，停止监听；用 ding-bot status 检查登录态"
+                    ));
+                    hub.shutdown().await;
+                    self.status("stream", "exit", Some(reason), vec![]);
+                }
+            }
+        }
+    }
+
+    async fn listener_task(&self, entry: Arc<ListenerEntry>) {
+        let kind = entry.spec.kind.clone();
+        let mut attempt: u32 = 0;
+        loop {
+            if self.should_stop(&entry) {
+                return;
+            }
+            self.status(&kind, "subscribing", None, vec![]);
+            let r = async {
+                let hub = self.ensure_hub().await?;
+                let plan = self.plan_for(&entry.spec).await?;
+                let ids = hub.subscribe(entry.id, &plan).await?;
+                Ok::<_, DtError>((hub, ids))
+            }
+            .await;
+            match r {
+                Ok((hub, ids)) => {
+                    if self.should_stop(&entry) {
+                        hub.unsubscribe(entry.id).await;
+                        return;
+                    }
+                    *entry.subscribed.lock().unwrap() = ids.clone();
+                    let line = Some(format!("已订阅 {}", ids.join(",")));
+                    if self.inner.connected.load(Ordering::SeqCst) {
+                        self.status(&kind, "ready", line, ids);
+                    } else {
+                        self.status(&kind, "info", line, ids);
+                    }
+                    return;
+                }
+                Err(e) => {
+                    attempt += 1;
+                    self.emit_error(format!("[{kind}] 建立监听失败: {e}"));
+                    let fatal = matches!(
+                        e.kind,
+                        crate::dingtalk::ErrorKind::Validation
+                            | crate::dingtalk::ErrorKind::Resolution
+                    );
+                    if fatal || attempt > self.inner.opts.max_restarts {
+                        self.status(&kind, "exit", Some(e.to_string()), vec![]);
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_secs(u64::from(attempt * 3).min(30))).await;
+                }
+            }
+        }
+    }
+
+    async fn plan_for(&self, spec: &ListenSpec) -> DtResult<event::ListenPlan> {
+        let caller = self.caller();
+        let mut target = ListenTarget {
+            user_id: spec.user_id.clone(),
+            open_dingtalk_id: spec.open_dingtalk_id.clone(),
+            chat_id: spec.chat_id.clone(),
+        };
+        if let Some(q) = spec.user_query.as_deref().filter(|q| !q.trim().is_empty()) {
+            if target.user_id.is_some() || target.open_dingtalk_id.is_some() {
+                return Err(DtError::validation(
+                    "user_query 不能和 user_id / open_dingtalk_id 同时指定",
+                ));
+            }
+            let u = resolver::resolve_user(caller, q, Need::Any).await?;
+            if u.user_id.is_empty() {
+                target.open_dingtalk_id = Some(u.open_dingtalk_id);
+            } else {
+                target.user_id = Some(u.user_id);
+            }
+        }
+        if let Some(q) = spec.chat_query.as_deref().filter(|q| !q.trim().is_empty()) {
+            if target.chat_id.is_some() {
+                return Err(DtError::validation("chat_query 不能和 chat_id 同时指定"));
+            }
+            target.chat_id = Some(
+                resolver::resolve_chat(caller, q)
+                    .await?
+                    .open_conversation_id,
+            );
+        }
+        event::compile_plan(&spec.kind, &spec.events, &target, spec.query.as_deref())
+    }
+
+    /// 把一条扁平事件送进处理链。监听内部调用；也可用于测试或接入其他来源。
+    pub async fn dispatch(&self, raw: Value, kind: &str) {
+        let msg = Arc::new(Message::new(self, raw, kind));
+        let bot = self.clone();
+        // 在独立任务里跑，handler panic 不会带崩监听
+        let r = tokio::spawn(async move { bot.handle(msg).await }).await;
+        if let Err(e) = r {
+            self.emit_error(format!("处理消息时出错: {e}"));
+        }
+    }
+
+    async fn handle(&self, msg: Arc<Message>) {
+        {
+            let mut seen = self.inner.seen.lock().unwrap();
+            let ttl = Duration::from_secs(600);
+            seen.retain(|_, t| t.elapsed() < ttl);
+            if seen.contains_key(&msg.event_id) {
+                drop(seen);
+                return self.log_skip(&msg, "duplicate");
+            }
+            seen.insert(msg.event_id.clone(), Instant::now());
+        }
+
+        self.emit(&BotEvent::Event(msg.clone()));
+        if msg.is_self {
+            self.emit(&BotEvent::SelfMessage(msg.clone()));
+            if !self.inner.opts.handle_self {
+                return self.log_skip(&msg, "self-message");
+            }
+            // 本程序刚发出去的回复会作为“自己的消息”回流，跳过，避免自己回自己形成循环
+            if self.is_echo(&msg.text) {
+                return self.log_skip(&msg, "self-echo");
+            }
+        }
+        let typed = match msg.msg_type {
+            MessageType::Message => None,
+            MessageType::Reaction => Some(BotEvent::Reaction(msg.clone())),
+            MessageType::Read => Some(BotEvent::Read(msg.clone())),
+            MessageType::Recall => Some(BotEvent::Recall(msg.clone())),
+            MessageType::Member => Some(BotEvent::Member(msg.clone())),
+            MessageType::Other => Some(BotEvent::Other(msg.clone())),
+        };
+        if let Some(ev) = typed {
+            return self.emit(&ev);
+        }
+        if msg.text.is_empty() {
+            return;
+        }
+
+        self.log(merge(json!({ "dir": "in" }), msg.to_json()));
+        self.emit(&BotEvent::Message(msg.clone()));
+
+        let mut chain: Vec<Middleware> = self.inner.middlewares.read().unwrap().clone();
+        let bot = self.clone();
+        chain.push(Arc::new(move |m, _next| {
+            let bot = bot.clone();
+            Box::pin(async move { bot.route(m).await })
+        }));
+        run_chain(Arc::new(chain), 0, msg).await;
+    }
+
+    async fn route(&self, msg: Arc<Message>) {
+        let routes: Vec<Arc<Route>> = self.inner.routes.read().unwrap().clone();
+        for r in routes {
+            let hit = match &r.pattern {
+                Pattern::Predicate(f) => f(&msg),
+                Pattern::Contains(s) => msg.text.contains(s.as_str()),
+                Pattern::Regex(re) => match re.captures(&msg.text) {
+                    Some(c) => {
+                        msg.set_captures(Some(
+                            c.iter()
+                                .map(|m| m.map(|m| m.as_str().to_string()))
+                                .collect(),
+                        ));
+                        true
+                    }
+                    None => false,
+                },
+            };
+            if hit {
+                return (r.handler)(msg).await;
+            }
+        }
+        let fb = self.inner.fallback.read().unwrap().clone();
+        if let Some(h) = fb {
+            h(msg).await;
+        }
+    }
+
+    /* ---------------- 发送：以本人身份 ---------------- */
+
+    pub(crate) fn msg_opts(&self, opts: &SendOptions) -> MsgOpts {
+        let key = match &opts.key {
+            Some(k) => hash_key("dtbot", k),
+            None => format!("dtbot-{}", uuid::Uuid::new_v4()),
+        };
+        MsgOpts {
+            ai_tag: opts.ai_tag.unwrap_or(self.inner.opts.ai_tag),
+            uuid: Some(key),
+            at_open_dingtalk_ids: opts.at_open_dingtalk_ids.clone(),
+            at_all: opts.at_all,
+            title: opts.title.clone(),
+        }
+    }
+
+    async fn resolve(&self, to: &Target) -> DtResult<ResolvedTarget> {
+        chat::resolve_target(self.caller(), to).await
+    }
+
+    /// 纯文本。`wait_delivery` 时等待服务端确认送达。
+    pub async fn send_text(&self, to: &Target, text: &str, opts: SendOptions) -> ApiResult {
+        let o = self.msg_opts(&opts);
+        let target = self.resolve(to).await;
+        let group = target.as_ref().ok().and_then(group_of);
+        let args = match target {
+            Ok(t) => chat::text_args(&t, text, &o),
+            Err(e) => Err(e),
+        };
+        let r = self
+            .write(
+                WriteMeta::new("sendText").input(text).to(to.to_json()),
+                "chat",
+                "send_personal_message",
+                args,
+            )
+            .await;
+        self.after_send(r, opts.wait_delivery, group, o.uuid).await
+    }
+
+    /// Markdown。正文里的 `![说明](./本地图片.png)`（工作目录内的相对路径）会先上传再发送，
+    /// 最多 9 张，超过 2 MiB 自动压缩。
+    pub async fn send_markdown(&self, to: &Target, markdown: &str, opts: SendOptions) -> ApiResult {
+        let mut o = self.msg_opts(&opts);
+        let target = self.resolve(to).await;
+        let group = target.as_ref().ok().and_then(group_of);
+        let args = async {
+            let t = target?;
+            let imgs = crate::dingtalk::files::resolve_markdown_images(
+                self.caller(),
+                &self.inner.opts.cwd,
+                markdown,
+                self.inner.opts.dry_run,
+            )
+            .await?;
+            if imgs.local_count > 0 && o.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
+                o.title = Some(crate::dingtalk::files::markdown_image_title(markdown));
+            }
+            let mut a = chat::markdown_args(&t, &imgs.body, &o)?;
+            if imgs.local_count > 0 && self.inner.opts.dry_run {
+                a["imageCount"] = json!(imgs.local_count);
+                a["uniquePathCount"] = json!(imgs.unique_count);
+            }
+            Ok(a)
+        }
+        .await;
+        let r = self
+            .write(
+                WriteMeta::new("sendMarkdown")
+                    .input(markdown)
+                    .to(to.to_json()),
+                "chat",
+                "send_personal_message",
+                args,
+            )
+            .await;
+        self.after_send(r, opts.wait_delivery, group, o.uuid).await
+    }
+
+    /// 已有图片 mediaId。
+    pub async fn send_image(&self, to: &Target, media_id: &str, opts: SendOptions) -> ApiResult {
+        let o = self.msg_opts(&opts);
+        let args = self
+            .resolve(to)
+            .await
+            .map(|t| chat::image_args(&t, media_id, &o));
+        self.write(
+            WriteMeta::new("sendImage").to(to.to_json()),
+            "chat",
+            "send_personal_message",
+            args,
+        )
+        .await
+    }
+
+    /// 发名片。
+    pub async fn send_contact_card(
+        &self,
+        to: &Target,
+        contact_open_dingtalk_id: &str,
+        opts: SendOptions,
+    ) -> ApiResult {
+        let o = self.msg_opts(&opts);
+        let args = chat::resolve_target_open_id(self.caller(), to)
+            .await
+            .map(|t| chat::contact_card_args(&t, contact_open_dingtalk_id, &o));
+        self.write(
+            WriteMeta::new("sendContactCard").to(to.to_json()),
+            "chat",
+            "send_personal_message",
+            args,
+        )
+        .await
+    }
+
+    /// 发群邀请。
+    pub async fn send_group_invite(
+        &self,
+        to: &Target,
+        share_chat_id: &str,
+        opts: SendOptions,
+    ) -> ApiResult {
+        let o = self.msg_opts(&opts);
+        let args = chat::resolve_target_open_id(self.caller(), to)
+            .await
+            .map(|t| {
+                chat::group_invite_args(
+                    &t,
+                    share_chat_id,
+                    opts.expires_seconds.unwrap_or(0),
+                    o.uuid.as_deref(),
+                )
+            });
+        self.write(
+            WriteMeta::new("sendGroupInvite").to(to.to_json()),
+            "im",
+            "share_group_invite_url",
+            args,
+        )
+        .await
+    }
+
+    /// A2UI 互动卡片。`messages` 为 A2UI 消息数组（对象或 JSON 字符串）。
+    pub async fn send_card(&self, to: &Target, messages: &Value, opts: SendOptions) -> ApiResult {
+        let o = self.msg_opts(&opts);
+        let args = match chat::resolve_target_open_id(self.caller(), to).await {
+            Ok(t) => chat::a2ui_card_args(
+                &t,
+                messages,
+                opts.card_summary.as_deref(),
+                opts.support_forward,
+                &o,
+            ),
+            Err(e) => Err(e),
+        };
+        self.write(
+            WriteMeta::new("sendCard").to(to.to_json()),
+            "im",
+            "create_and_send_a2ui_card",
+            args,
+        )
+        .await
+    }
+
+    /// 按姓名发单聊（dws `+dm`，markdown），重名会失败。
+    pub async fn send_to_name(&self, name: &str, content: &str, opts: SendOptions) -> ApiResult {
+        self.send_markdown(&Target::UserQuery(name.to_string()), content, opts)
+            .await
+    }
+
+    /// 按群名或 cid 发群消息（dws `+send-to-group`，markdown），重名会失败。
+    pub async fn send_to_group_name(
+        &self,
+        group: &str,
+        content: &str,
+        opts: SendOptions,
+    ) -> ApiResult {
+        self.send_markdown(&Target::ChatQuery(group.to_string()), content, opts)
+            .await
+    }
+
+    /* ---------------- 发送：其他身份 ---------------- */
+
+    /// 企业机器人发送（dws `--as bot`）。群发逐群调用，单聊批量调用。
+    pub async fn send_as_bot(
+        &self,
+        robot_code: &str,
+        to: &BotTarget,
+        content: BotContent,
+    ) -> ApiResult {
+        let text = match &content {
+            BotContent::Text(t) | BotContent::Markdown(t) => t.clone(),
+            BotContent::ImageUrl(_) | BotContent::File(_) => {
+                return self.send_bot_media(robot_code, to, content).await
+            }
+        };
+        let title = chat::default_title(&text);
+        let mut groups: Vec<String> = to.group.iter().cloned().collect();
+        groups.extend(to.groups.iter().cloned());
+        let meta = || {
+            WriteMeta::new("sendAsBot").input(&text).to(json!({
+                "groups": groups, "userIds": to.user_ids, "openDingTalkIds": to.open_dingtalk_ids
+            }))
+        };
+        if groups.is_empty() && to.user_ids.is_empty() && to.open_dingtalk_ids.is_empty() {
+            return self
+                .write(
+                    meta(),
+                    "bot",
+                    "send_robot_group_message",
+                    Err(DtError::validation("没有发送目标")),
+                )
+                .await;
+        }
+        let mut results: Vec<ApiResult> = Vec::new();
+        for g in &groups {
+            let r = self
+                .write(
+                    meta(),
+                    "bot",
+                    "send_robot_group_message",
+                    Ok(chat::bot_group_args(robot_code, g, &title, &text)),
+                )
+                .await;
+            results.push(r);
+        }
+        if !to.user_ids.is_empty() || !to.open_dingtalk_ids.is_empty() {
+            let args = chat::bot_users_args(
+                robot_code,
+                &to.user_ids,
+                &to.open_dingtalk_ids,
+                &title,
+                &text,
+            );
+            results.push(
+                self.write(meta(), "bot", "batch_send_robot_msg_to_users", Ok(args))
+                    .await,
+            );
+        }
+        if results.len() == 1 {
+            return results.remove(0);
+        }
+        ApiResult {
+            ok: results.iter().all(|r| r.ok),
+            data: Some(json!({ "results": results })),
+            dry_run: self.inner.opts.dry_run,
+            ..Default::default()
+        }
+    }
+
+    /// 自定义机器人 Webhook（dws `--as webhook`）。
+    pub async fn send_webhook(
+        &self,
+        webhook_token: &str,
+        content: WebhookContent,
+        opts: WebhookOptions,
+    ) -> ApiResult {
+        let (title, text) = match content {
+            WebhookContent::Text(t) => (chat::default_title(&t), t),
+            WebhookContent::Markdown { title, markdown } => (
+                title
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or_else(|| chat::default_title(&markdown)),
+                markdown,
+            ),
+        };
+        let args = chat::webhook_args(
+            webhook_token,
+            &title,
+            &text,
+            &opts.at_user_ids,
+            &opts.at_mobiles,
+            opts.at_all,
+        );
+        self.write(
+            WriteMeta::new("sendWebhook").input(&text),
+            "bot",
+            "send_message_by_custom_robot",
+            Ok(args),
+        )
+        .await
+    }
+
+    /* ---------------- 消息动作 ---------------- */
+
+    /// 引用回复（自动从源消息取会话和发送人）。
+    /// `in_thread` = 在话题内回复（`create_thread` 时先把源消息转成话题）；
+    /// `open_dingtalk_id` = 单聊引用回复。
+    pub async fn reply(&self, message_id: &str, text: &str, opts: SendOptions) -> ApiResult {
+        if opts.in_thread || opts.create_thread {
+            return self.reply_in_thread(message_id, text, opts).await;
+        }
+        if opts
+            .open_dingtalk_id
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            return self.reply_direct(message_id, text, opts).await;
+        }
+        let wait = opts.wait_delivery;
+        let o = self.msg_opts(&opts);
+        let mut group = None;
+        let args = async {
+            let m = chat::exact_message(self.caller(), opts.conversation_id.as_deref(), message_id)
+                .await?;
+            let sender = chat::sender_open_id_of(&m);
+            if sender.is_empty() {
+                return Err(DtError::validation(
+                    "源消息缺少发送者 openDingTalkId，未回复",
+                ));
+            }
+            let cid = chat::conversation_id_of(&m);
+            group = Some(cid.clone());
+            Ok(chat::reply_args(&cid, message_id, &sender, text, &o))
+        }
+        .await;
+        let r = self
+            .write(
+                WriteMeta::new("reply")
+                    .input(text)
+                    .to(json!({ "messageId": message_id })),
+                "chat",
+                "send_personal_message",
+                args,
+            )
+            .await;
+        self.after_send(r, wait, group, o.uuid).await
+    }
+
+    /// 撤回（只能撤自己的）。不给会话 ID 时从源消息查。
+    pub async fn recall(&self, message_id: &str, conversation_id: Option<&str>) -> ApiResult {
+        let args = async {
+            let cid = match conversation_id.filter(|c| !c.is_empty()) {
+                Some(c) => c.to_string(),
+                None => chat::conversation_id_of(
+                    &chat::exact_message(self.caller(), None, message_id).await?,
+                ),
+            };
+            Ok(json!({ "openConversationId": cid, "openMessageId": message_id }))
+        }
+        .await;
+        self.write(WriteMeta::new("recall"), "im", "recall_message", args)
+            .await
+    }
+
+    /// 逐条转发。
+    pub async fn forward(
+        &self,
+        message_id: &str,
+        src_conversation_id: &str,
+        dest_conversation_id: &str,
+    ) -> ApiResult {
+        let uuid = hash_key("fwd", &format!("{message_id}>{dest_conversation_id}"));
+        let args = json!({
+            "srcOpenCid": src_conversation_id,
+            "srcOpenMessageId": message_id,
+            "destOpenCid": dest_conversation_id,
+            "uuid": uuid,
+        });
+        self.write(WriteMeta::new("forward"), "im", "forward_message", Ok(args))
+            .await
+    }
+
+    pub async fn add_reaction(
+        &self,
+        conversation_id: &str,
+        message_id: &str,
+        emoji: &str,
+    ) -> ApiResult {
+        let args = json!({ "openConversationId": conversation_id, "openMsgId": message_id, "emojiName": emoji });
+        self.write(
+            WriteMeta::new("addReaction"),
+            "im",
+            "add_emoji_reaction",
+            Ok(args),
+        )
+        .await
+    }
+
+    pub async fn remove_reaction(
+        &self,
+        conversation_id: &str,
+        message_id: &str,
+        emoji: &str,
+    ) -> ApiResult {
+        let args = json!({ "openConversationId": conversation_id, "openMsgId": message_id, "emojiName": emoji });
+        self.write(
+            WriteMeta::new("removeReaction"),
+            "im",
+            "remove_emoji_reaction",
+            Ok(args),
+        )
+        .await
+    }
+
+    /// 把这条及更早的消息标为已读。
+    pub async fn mark_read(&self, conversation_id: &str, message_id: &str) -> ApiResult {
+        let args = json!({ "openConversationId": conversation_id, "openMessageId": message_id });
+        self.write(
+            WriteMeta::new("markRead"),
+            "im",
+            "mark_message_read",
+            Ok(args),
+        )
+        .await
+    }
+
+    /* ---------------- 底层 ---------------- */
+
+    /// 任意只读 MCP 工具调用（不受 dry_run 控制，不写日志）。
+    pub async fn read(&self, product: &str, tool: &str, args: Value) -> ApiResult {
+        match self.inner.caller.call(product, tool, args).await {
+            Ok(v) => ApiResult {
+                ok: true,
+                data: Some(v),
+                tool: Some(format!("{product}/{tool}")),
+                ..Default::default()
+            },
+            Err(e) => ApiResult {
+                tool: Some(format!("{product}/{tool}")),
+                ..ApiResult::err(&e)
+            },
+        }
+    }
+
+    /// 任意写操作 MCP 工具调用：受 dry_run 控制，结果写日志。
+    pub async fn call_tool_write(
+        &self,
+        label: &str,
+        product: &str,
+        tool: &str,
+        args: Value,
+    ) -> ApiResult {
+        self.write(WriteMeta::new(label), product, tool, Ok(args))
+            .await
+    }
+
+    /// 执行写操作：dry_run 时不执行，结果写日志。
+    pub async fn write(
+        &self,
+        meta: WriteMeta,
+        product: &str,
+        tool: &str,
+        args: DtResult<Value>,
+    ) -> ApiResult {
+        let tool_name = format!("{product}/{tool}");
+        let args = match args {
+            Ok(a) => a,
+            Err(e) => {
+                let r = ApiResult {
+                    tool: Some(tool_name),
+                    ..ApiResult::err(&e)
+                };
+                self.log(
+                    json!({ "dir": "fail", "action": meta.label, "to": meta.to, "reply": meta.input,
+                    "error": truncate(&r.error.clone().unwrap_or_default(), 400) }),
+                );
+                self.emit_error(format!(
+                    "{} 失败: {}",
+                    meta.label,
+                    r.error.clone().unwrap_or_default()
+                ));
+                return r;
+            }
+        };
+        if self.inner.opts.dry_run {
+            self.log(
+                json!({ "dir": "out", "dryRun": true, "action": meta.label, "to": meta.to,
+                "reply": meta.input, "tool": tool_name }),
+            );
+            return ApiResult {
+                ok: true,
+                dry_run: true,
+                tool: Some(tool_name),
+                arguments: Some(args),
+                ..Default::default()
+            };
+        }
+        let mut r = match self.inner.caller.call(product, tool, args.clone()).await {
+            Ok(v) => ApiResult {
+                ok: true,
+                data: Some(v),
+                ..Default::default()
+            },
+            Err(e) => ApiResult::err(&e),
+        };
+        r.tool = Some(tool_name);
+        r.arguments = Some(args);
+        let raw = format!(
+            "{} {}",
+            r.error.clone().unwrap_or_default(),
+            r.error_code.clone().unwrap_or_default()
+        );
+        if !r.ok && raw.to_lowercase().contains("request is repeated") {
+            // 同一幂等键服务端已接收过 = 已经发出，不再重发
+            r.ok = true;
+            r.already_sent = true;
+        }
+        if r.ok {
+            if let Some(t) = &meta.input {
+                self.mark_echo(t);
+            }
+        }
+        let mut rec = json!({ "dir": if r.ok { "out" } else { "fail" }, "action": meta.label, "to": meta.to, "reply": meta.input });
+        if r.already_sent {
+            rec["alreadySent"] = Value::Bool(true);
+        }
+        if !r.ok {
+            rec["error"] = Value::String(truncate(&r.error.clone().unwrap_or_default(), 400));
+        }
+        self.log(rec);
+        if !r.ok {
+            self.emit_error(format!(
+                "{} 失败: {}",
+                meta.label,
+                r.error.clone().unwrap_or_default()
+            ));
+        }
+        r
+    }
+
+    /* ---------------- 回流识别 ---------------- */
+
+    /// 本程序发出内容的指纹保留时长。
+    pub const ECHO_TTL: Duration = Duration::from_secs(120);
+
+    /// 记下一段本程序发出的正文（`write` 成功后自动调用）。
+    pub fn mark_echo(&self, text: &str) {
+        let t = text.trim();
+        if t.is_empty() {
+            return;
+        }
+        let mut m = self.inner.echoes.lock().unwrap();
+        m.retain(|_, at| at.elapsed() < Self::ECHO_TTL);
+        m.insert(crate::util::sha1_hex(t), Instant::now());
+    }
+
+    /// 这段正文是否是本程序最近（2 分钟内）发出的。
+    pub fn is_echo(&self, text: &str) -> bool {
+        let t = text.trim();
+        !t.is_empty()
+            && self
+                .inner
+                .echoes
+                .lock()
+                .unwrap()
+                .get(&crate::util::sha1_hex(t))
+                .is_some_and(|at| at.elapsed() < Self::ECHO_TTL)
+    }
+
+    /* ---------------- 日志 / 锁 ---------------- */
+
+    /// 写一条日志：补 ts、按配置脱敏、触发 [`BotEvent::Log`]、追加到 jsonl。值为 null 的字段会被省略。
+    pub fn log(&self, record: Value) {
+        let mut rec = Map::new();
+        rec.insert("ts".into(), Value::String(now_iso()));
+        if let Value::Object(m) = record {
+            for (k, v) in m {
+                if !v.is_null() {
+                    rec.insert(k, v);
+                }
+            }
+        }
+        if !self.inner.opts.log_content {
+            for k in ["text", "reply"] {
+                if let Some(Value::String(s)) = rec.get(k) {
+                    let n = s.chars().count();
+                    rec.insert(k.into(), Value::String(format!("[redacted:{n}]")));
+                }
+            }
+        }
+        let rec = Value::Object(rec);
+        self.emit(&BotEvent::Log(rec.clone()));
+        let Some(dir) = &self.inner.opts.log_dir else {
+            return;
+        };
+        let date: String = rec["ts"]
+            .as_str()
+            .unwrap_or_default()
+            .chars()
+            .take(10)
+            .collect();
+        let file = dir.join(format!("{date}.jsonl"));
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)
+        {
+            use std::io::Write;
+            let _ = f.write_all(format!("{rec}\n").as_bytes());
+        }
+    }
+
+    /// 记一条 `dir=skip` 日志。
+    pub fn log_skip(&self, msg: &Message, reason: &str) {
+        self.log(merge(
+            json!({ "dir": "skip", "reason": reason }),
+            msg.to_json(),
+        ));
+    }
+
+    fn acquire_lock(&self) -> bool {
+        let Some(f) = &self.inner.opts.lock_file else {
+            return true;
+        };
+        let me = std::process::id();
+        let created = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(f)
+            .and_then(|mut file| {
+                use std::io::Write;
+                file.write_all(me.to_string().as_bytes())
+            });
+        if created.is_err() {
+            let old = std::fs::read_to_string(f).unwrap_or_default();
+            if let Ok(pid) = old.trim().parse::<u32>() {
+                if pid != me && pid_alive(pid) {
+                    return false;
+                }
+            }
+            if std::fs::write(f, me.to_string()).is_err() {
+                return false;
+            }
+        }
+        self.inner.lock_held.store(true, Ordering::SeqCst);
+        true
+    }
+}
+
+fn release_lock(opts: &BotOptions, held: &AtomicBool) {
+    let Some(f) = &opts.lock_file else { return };
+    if !held.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    if std::fs::read_to_string(f)
+        .map(|s| s.trim() == std::process::id().to_string())
+        .unwrap_or(false)
+    {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
+/// write() 的附加信息（日志用）。
+#[derive(Debug, Clone, Default)]
+pub struct WriteMeta {
+    pub label: String,
+    /// 正文。
+    pub input: Option<String>,
+    pub to: Option<Value>,
+}
+
+impl WriteMeta {
+    pub fn new(label: &str) -> Self {
+        WriteMeta {
+            label: label.to_string(),
+            ..Default::default()
+        }
+    }
+
+    pub fn input(mut self, input: &str) -> Self {
+        self.input = Some(input.to_string());
+        self
+    }
+
+    pub fn to(mut self, to: Value) -> Self {
+        self.to = Some(to);
+        self
+    }
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// 把 b 的字段合并到 a（a 中已有的键保持在前）。
+pub(crate) fn merge(mut a: Value, b: Value) -> Value {
+    if let (Value::Object(am), Value::Object(bm)) = (&mut a, b) {
+        for (k, v) in bm {
+            am.insert(k, v);
+        }
+    }
+    a
+}

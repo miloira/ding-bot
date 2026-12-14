@@ -1,0 +1,36 @@
+{
+  "listen": {
+    "kinds": ["all-direct"],
+    "events": ["message"],
+    "includeSelf": true
+  },
+
+  "reply": {
+    "as": "user",
+    "aiTag": false,
+    "maxLength": 800
+  },
+
+  "guard": {
+    "replyToAll": false,
+    "logContent": true,
+    "quietHours": [],
+    "cooldownSeconds": 30,
+    "maxRepliesPerHour": 40,
+    "allowSenders": [],
+    "blockSenders": [],
+    "blockNameKeywords": ["机器人", "助手", "通知", "系统", "钉钉团队"],
+    "allowGroups": [],
+    "maxRestarts": 5
+  },
+
+  "test": {
+    "selfChatIds": []
+  },
+
+  "rules": [
+    { "match": "/^(在吗|在不在)/", "reply": "在的，${sender}请说" }
+  ],
+
+  "defaultReply": "我现在不在工位，看到消息会尽快回复你。"
+}

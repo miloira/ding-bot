@@ -1,0 +1,40 @@
+[package]
+name = "ding-bot"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "把自己的钉钉号变成自动回复机器人：原生移植钉钉 Workspace CLI（dws）的登录、MCP 调用与个人事件流，不依赖 dws.exe"
+license = "MIT"
+
+[lib]
+name = "ding_bot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ding-bot"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+md-5 = "0.10"
+pulldown-cmark = { version = "0.12", default-features = false }
+regex = "1"
+reqwest = { version = "0.12", features = ["json", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1_smol = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "net", "time", "sync", "signal"] }
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+tokio-util = { version = "0.7", features = ["io"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
