@@ -25,9 +25,12 @@
 pub mod api;
 pub mod bot;
 pub mod dingtalk;
+pub mod event_ext;
 pub mod guards;
 pub mod history;
+pub mod im_ext;
 pub mod message;
+pub mod products;
 pub mod send;
 pub mod util;
 
@@ -45,6 +48,10 @@ pub use history::{
     AtMeOptions, DownloadTo, FlagListOptions, GetMessagesOptions, MgetOptions,
     RecentConversationsOptions, SearchMessagesOptions, ThreadRepliesOptions,
 };
+pub use bot::ConsumedEvent;
+pub use dingtalk::event::RuleOptions;
+pub use event_ext::{AppEventSend, ConsumeSpec};
+pub use im_ext::{ChatListMineOptions, ChatSearchOptions, EditMessageOptions, JoinAudit, TextEmotion};
 pub use message::{Message, MessageType};
 pub use send::{DownloadResourceOptions, StreamCardOptions};
 pub use util::{kill_tree, BoxFuture};

@@ -77,6 +77,8 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("contact", "https://mcp-gw.dingtalk.com/server/db4b26cb38ea6a8739ad55d1997fa1da608cd36b33a6cf0f77884f70c49382fe"),
     // 补充服务（pkg/edition/default.go）：图片上传
     ("dingtalk-file", "https://mcp-gw.dingtalk.com/server/d48b09ddafc89bf921b777ff428f8fc88b14805ccdd9680e02b7be318e7ed4b4"),
+    ("devapp", "https://mcp-gw.dingtalk.com/server/op-app"),
+    ("mcpdev", "https://mcp-gw.dingtalk.com/server/62445d67b5b7971653fbd0f7c8092ee3b9ca59ce51a15ad0a1e0c0d7aac4ede5"),
     ("devdoc", "https://mcp-gw.dingtalk.com/server/47ec90fc0db1e68d84fdd2280129c219873b51e81a23adf9fe7fa29ee9b579b3"),
     ("ding", "https://mcp-gw.dingtalk.com/server/404106cbb828de22de78bd390e7af4b2b24ec0cdc5088440ce10a41614fa328d"),
     ("doc", "https://mcp-gw.dingtalk.com/server/91e17caf44f6ca1ed9c6ce614221a518ac93300ece63ca8d7e9b133f912e0607"),
@@ -93,6 +95,7 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("report", "https://mcp-gw.dingtalk.com/server/01d5a7b815babb03626bf3e505bad4c1e36ecf66876eaf6a7a466d9d5ccc9900"),
     ("sheet", "https://mcp-gw.dingtalk.com/server/f7340bef5170f3baf97815989fc2bff68f4c293be82b2106c5d3e9cbbb14a17f"),
     ("todo", "https://mcp-gw.dingtalk.com/server/0f51140eddcd913106c5821a4d0cd577b2d1a0b6cb452dd0e51ab41facf3a83c"),
+    ("whiteboard", "https://mcp-gw.dingtalk.com/server/whiteboard"),
     ("wiki", "https://mcp-gw.dingtalk.com/server/wiki"),
 ];
 

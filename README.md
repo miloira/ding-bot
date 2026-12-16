@@ -13,6 +13,8 @@
 | 以本人身份发消息 | `chat +messages-send` 等：`internal/shortcut/chat`、`internal/helpers/chat.go` | `dingtalk::chat` |
 | 姓名 / 群名解析 | `internal/shortcut/targetresolver` | `dingtalk::resolver` |
 
+完整介绍见 [docs/介绍.md](docs/介绍.md)；发送文本、图片、文件的说明见 [docs/发送消息.md](docs/发送消息.md)；和 dws 相比还有哪些功能没移植，见 [docs/移植对比.md](docs/移植对比.md)。
+
 ## 前置
 
 - Rust 工具链（`cargo`，1.89+）
@@ -121,6 +123,8 @@ target\release\ding-bot.exe --test-self
 
 只处理 `test.selfChatIds` 里的会话。会话 ID 可以从日志 `dir=in` 的 `conversationId` 里拿到。回复内容以指纹记住 2 分钟，不会对自己的回复再回复。
 
+测试发送文本、图片、文件（只发给自己）：`cargo run --example send_test`，详见 [docs/发送消息.md](docs/发送消息.md)。
+
 ## 作为库使用
 
 ```rust
@@ -157,7 +161,7 @@ let v = dt.call_tool("contact", "get_current_user_profile", serde_json::Value::N
 
 | 方法 | MCP 工具 |
 |---|---|
-| `send_text` / `send_markdown` / `send_image` / `send_contact_card` | `chat/send_personal_message`（text / markdown / image / profile）；markdown 里的本地图片先经 `dingtalk-file/upload_media` 上传（≤9 张，>2MiB 自动压缩） |
+| `send_text` / `send_markdown` / `send_image` / `send_image_by_id` / `send_contact_card` | `chat/send_personal_message`（text / markdown / image / profile）；`send_image` 传本地图片路径，`send_image_by_id` 传已有 mediaId；`send_image` 和 markdown 里的本地图片先经 `dingtalk-file/upload_media` 上传（markdown ≤9 张，>2MiB 自动压缩） |
 | `send_file` | `im/init_conversation_file_upload` → HTTP PUT → `im/commit_conversation_file_upload` → `send_personal_message`（file） |
 | `send_group_invite` / `send_card` | `im/share_group_invite_url` / `im/create_and_send_a2ui_card` |
 | `send_stream_card` / `update_stream_card` | `im/create_and_send_card` → `im/update_streaming_card`（自动拼 atTag、校验更新是否生效） |

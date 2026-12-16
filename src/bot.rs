@@ -229,6 +229,19 @@ pub enum BotEvent {
     Recall(Arc<Message>),
     Member(Arc<Message>),
     Other(Arc<Message>),
+    /// [`DingTalkBot::consume`] 收到的事件（不进处理链，不会触发自动回复）。
+    Consumed(ConsumedEvent),
+}
+
+/// `consume` 收到的一条事件。
+#[derive(Debug, Clone)]
+pub struct ConsumedEvent {
+    /// 监听标签（[`crate::ConsumeSpec::label`]，默认 `consume`）
+    pub label: String,
+    /// EventKey，如 `user_todo_task_create`
+    pub event_type: String,
+    /// 扁平记录（`flatten=true`）或传输信封（`flatten=false`）
+    pub record: Value,
 }
 
 /// 一次 API 调用的结果。
@@ -351,6 +364,8 @@ fn run_chain(chain: Arc<Vec<Middleware>>, i: usize, msg: Arc<Message>) -> BoxFut
 struct ListenerEntry {
     id: u64,
     spec: ListenSpec,
+    /// `consume` 建的监听（任意 EventKey），否则是 IM 监听
+    consume: Option<crate::event_ext::ConsumeSpec>,
     stopped: AtomicBool,
     subscribed: Mutex<Vec<String>>,
 }
@@ -630,9 +645,22 @@ impl DingTalkBot {
 
     /// 开始一个监听（需在 tokio 运行时内调用）。可多次调用监听不同目标；所有监听共用一条长连接。
     pub fn listen(&self, spec: ListenSpec) -> ListenerHandle {
+        self.start_listener(spec, None)
+    }
+
+    /// 按 EventKey 订阅任意个人事件（dws `event consume`）：审批、待办、日程、会议、宜搭、AI 表格、
+    /// 文档、好友、听记、群成员变化、互动卡片回调、应用事件等。事件以 [`BotEvent::Consumed`] 发出，
+    /// **不进处理链**，用 [`DingTalkBot::on`] 接收。与 `listen` 共用一条长连接，返回的句柄可单独停止。
+    pub fn consume(&self, spec: crate::event_ext::ConsumeSpec) -> ListenerHandle {
+        let kind = spec.label.clone().filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "consume".into());
+        self.start_listener(ListenSpec::new(&kind), Some(spec))
+    }
+
+    fn start_listener(&self, spec: ListenSpec, consume: Option<crate::event_ext::ConsumeSpec>) -> ListenerHandle {
         let entry = Arc::new(ListenerEntry {
             id: self.inner.next_listener.fetch_add(1, Ordering::SeqCst),
             spec,
+            consume,
             stopped: AtomicBool::new(false),
             subscribed: Mutex::new(Vec::new()),
         });
@@ -683,14 +711,29 @@ impl DingTalkBot {
                 record,
                 listener,
             } => {
-                let alive = self
+                let entry = self
                     .inner
                     .listeners
                     .lock()
                     .unwrap()
                     .iter()
-                    .any(|e| e.id == listener && !e.stopped.load(Ordering::SeqCst));
-                if alive && !self.inner.stopping.load(Ordering::SeqCst) {
+                    .find(|e| e.id == listener && !e.stopped.load(Ordering::SeqCst))
+                    .cloned();
+                let Some(entry) = entry else { return };
+                if self.inner.stopping.load(Ordering::SeqCst) {
+                    return;
+                }
+                if entry.consume.is_some() {
+                    let event_type = record
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .filter(|t| *t != "EVENT")
+                        .or_else(|| record.get("event_type").and_then(Value::as_str))
+                        .unwrap_or_default()
+                        .to_string();
+                    // consume 事件不写 in 日志：记录里可能有敏感凭证（会议 sdk_token 等）
+                    self.emit(&BotEvent::Consumed(ConsumedEvent { label: kind, event_type, record }));
+                } else {
                     let bot = self.clone();
                     tokio::spawn(async move { bot.dispatch(record, &kind).await });
                 }
@@ -742,7 +785,10 @@ impl DingTalkBot {
             self.status(&kind, "subscribing", None, vec![]);
             let r = async {
                 let hub = self.ensure_hub().await?;
-                let plan = self.plan_for(&entry.spec).await?;
+                let plan = match &entry.consume {
+                    Some(c) => self.consume_plan(&entry.spec.kind, c).await?,
+                    None => self.plan_for(&entry.spec).await?,
+                };
                 let ids = hub.subscribe(entry.id, &plan).await?;
                 Ok::<_, DtError>((hub, ids))
             }
@@ -981,15 +1027,46 @@ impl DingTalkBot {
         self.after_send(r, opts.wait_delivery, group, o.uuid).await
     }
 
-    /// 已有图片 mediaId。
-    pub async fn send_image(&self, to: &Target, media_id: &str, opts: SendOptions) -> ApiResult {
+    /// 本地图片（工作目录内的相对路径）：先经 `dingtalk-file/upload_media` 上传拿 mediaId 再发送。
+    /// 支持 jpg/jpeg/png/gif/webp/bmp，超过 2 MiB 自动压缩，超过 10 MiB 拒绝。
+    pub async fn send_image(&self, to: &Target, image_path: &str, opts: SendOptions) -> ApiResult {
+        let o = self.msg_opts(&opts);
+        let args = async {
+            let t = self.resolve(to).await?;
+            let abs = crate::dingtalk::files::safe_input_path(&self.inner.opts.cwd, image_path)?;
+            let img = crate::dingtalk::files::prepare_image(&abs)?;
+            if self.inner.opts.dry_run {
+                let mut a = chat::image_args(&t, "<upload>", &o);
+                a["image"] = json!({ "path": image_path, "imageType": img.image_type, "compressed": img.compressed });
+                return Ok(a);
+            }
+            let media_id = crate::dingtalk::files::upload_chat_image(self.caller(), &img).await?;
+            Ok(chat::image_args(&t, &media_id, &o))
+        }
+        .await;
+        self.write(
+            WriteMeta::new("sendImage").input(image_path).to(to.to_json()),
+            "chat",
+            "send_personal_message",
+            args,
+        )
+        .await
+    }
+
+    /// 已有图片 mediaId（如 `dingtalk-file/upload_media` 返回的 mediaIdV2）。
+    pub async fn send_image_by_id(
+        &self,
+        to: &Target,
+        media_id: &str,
+        opts: SendOptions,
+    ) -> ApiResult {
         let o = self.msg_opts(&opts);
         let args = self
             .resolve(to)
             .await
             .map(|t| chat::image_args(&t, media_id, &o));
         self.write(
-            WriteMeta::new("sendImage").to(to.to_json()),
+            WriteMeta::new("sendImageById").to(to.to_json()),
             "chat",
             "send_personal_message",
             args,
