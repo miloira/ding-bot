@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use super::url::parse_url;
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::DtResult;
 
 /* ------------------------------------------------------------------ */
@@ -165,7 +165,7 @@ const TABLE_READBACK_DELAYS_MS: [u64; 10] =
 
 /// dws `readCreatedTableEventually`：表或字段暂不可见时按退避重读；返回 (表对象, 字段, 错误)。
 pub(super) async fn read_created_table(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base: &str,
     table: &str,
 ) -> (Option<Value>, Vec<Value>, Option<String>) {
@@ -323,7 +323,7 @@ fn parse_bootstrap_tables(v: &Value) -> DtResult<Vec<BootstrapTable>> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     /// 最近访问的 Base 列表（dws `aitable +base-list` / `aitable base list` / `aitable list`）。
     ///
     /// 返回 `{count, bases:[{baseId, baseName, url?, links?}], hasMore?, nextCursor?}`；
@@ -351,7 +351,7 @@ impl DingTalkBot {
 
     /// 按名称关键词搜索 Base（dws `aitable +base-search` / `aitable base search` / `aitable search`）。
     ///
-    /// `query` 必填；返回结构同 [`DingTalkBot::aitable_base_list`]。
+    /// `query` 必填；返回结构同 [`DingBot::aitable_base_list`]。
     pub async fn aitable_base_search(&self, query: &str, cursor: Option<&str>) -> ApiResult {
         let tool = "search_bases";
         let q = match req(query, "query") {

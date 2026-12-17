@@ -9,7 +9,7 @@ use super::common::*;
 use super::view_preset::{
     preserve_navigation, read_obj, response_object, step, write_strict, Comp,
 };
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{post_write, rerr, verr};
 
@@ -133,7 +133,7 @@ fn form_args(base_id: &str, table_id: &str, view_id: &str) -> DtResult<Value> {
 }
 
 /// dws `exactForm`：list_form_views 目录里必须有唯一身份，且包含目标 viewId。
-async fn exact_form(bot: &DingTalkBot, args: &Value, id: &str) -> DtResult<Map<String, Value>> {
+async fn exact_form(bot: &DingBot, args: &Value, id: &str) -> DtResult<Map<String, Value>> {
     let raw = read_obj(
         bot,
         HELPER,
@@ -161,7 +161,7 @@ async fn exact_form(bot: &DingTalkBot, args: &Value, id: &str) -> DtResult<Map<S
 }
 
 /// dws `verifyFormFieldExists`：表字段目录里该 fieldId 必须恰好一个。
-async fn verify_form_field_exists(bot: &DingTalkBot, args: &Value) -> DtResult<()> {
+async fn verify_form_field_exists(bot: &DingBot, args: &Value) -> DtResult<()> {
     let raw = read_obj(
         bot,
         MAIN,
@@ -184,7 +184,7 @@ async fn verify_form_field_exists(bot: &DingTalkBot, args: &Value) -> DtResult<(
     Ok(())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 列出数据表下的表单视图（dws `aitable +form-list`）：返回 `{count, forms:[{viewId, viewName, viewType}]}`。
     pub async fn aitable_form_list(&self, base_id: &str, table_id: &str) -> ApiResult {
         let args = match table_args(base_id, table_id) {

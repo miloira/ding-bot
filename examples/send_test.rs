@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use ding_bot::dingtalk::files;
-use ding_bot::{ApiResult, BotEvent, BotOptions, DingTalkBot, SendOptions, Target};
+use ding_bot::{ApiResult, BotEvent, BotOptions, DingBot, SendOptions, Target};
 
 const TEST_DIR: &str = "target/send_test";
 
@@ -72,7 +72,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let bot = DingTalkBot::new(BotOptions {
+    let bot = DingBot::new(BotOptions {
         dry_run,
         log_dir: Some("logs".into()),
         ..Default::default()

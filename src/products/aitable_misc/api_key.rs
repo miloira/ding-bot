@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{DtError, ErrorKind};
 use crate::products::oa::common::verr;
 
@@ -200,7 +200,7 @@ fn base_arg(base_id: &str) -> Result<String, DtError> {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 为 Base 创建 SQL Sheet API Key（dws `aitable supabase api-key create`，旧路径 `aitable api-key create`）。
     ///
     /// 要求 Base 管理权限（MANAGER）。完整凭据 `apiKey` 仅在创建成功时返回一次；已有有效凭据时创建失败

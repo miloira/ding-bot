@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use serde_json::{json, Value};
 
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::DtResult;
 
 /// `aitable_role_create` / `aitable_role_update` 的参数。
@@ -132,7 +132,7 @@ fn sub_roles(v: &Option<Value>) -> DtResult<Option<Value>> {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 开启 Base 高级权限总开关（dws `aitable +advperm-enable` / `aitable advperm enable`）。
     pub async fn aitable_advperm_enable(&self, base_id: &str) -> ApiResult {
         let args = req(base_id, "base-id").map(|b| json!({"baseId": b, "enabled": true}));

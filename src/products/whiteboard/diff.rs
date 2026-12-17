@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{json, Value};
 
 use super::core::{self, non_empty_str, non_neg_int, Call, Kind, Obj, ParsedUpdate, SERVER};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
 
@@ -1160,7 +1160,7 @@ pub(crate) fn build_diff(
     Ok(result)
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 读取当前白板并预览 proposed OpenNodes 更新的节点、媒体与风险变化（dws `whiteboard +diff`）。
     ///
     /// 只读，不受 dry_run 影响。返回 `{comparison, mode, complete, identityStrategy, target, comparisonPolicy,

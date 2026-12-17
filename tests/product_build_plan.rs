@@ -30,9 +30,9 @@ fn workdir() -> PathBuf {
     d
 }
 
-fn bot(dir: &Path, dry_run: bool, f: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static) -> (DingTalkBot, Calls) {
+fn bot(dir: &Path, dry_run: bool, f: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         BotOptions { dry_run, cwd: dir.to_path_buf(), ..Default::default() },
         Arc::new(Mock { calls: calls.clone(), respond: Box::new(f) }),
     );

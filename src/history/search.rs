@@ -6,7 +6,7 @@ use chrono::Utc;
 use serde_json::{json, Map, Value};
 
 use super::{failure, finish, ledger, page_delay, request_size, DownloadTo, PageLedger};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::chatmsg::{self, project_message, stable_message_id};
 use crate::dingtalk::{chat, resolver, DtError, DtResult};
 
@@ -155,7 +155,7 @@ fn sender_of(m: &Value) -> String {
         .unwrap_or_default()
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 搜索消息（`im/search_messages`）。默认回溯 7 天，支持自动翻页、详情 / reaction / 话题补查、资源下载。
     pub async fn search_messages(&self, o: SearchMessagesOptions) -> ApiResult {
         match self.search_inner(o).await {

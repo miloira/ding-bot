@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
 
@@ -581,7 +581,7 @@ fn app_target(app_id: &str) -> Value {
     json!({ "unifiedAppId": app_id })
 }
 
-impl DingTalkBot {
+impl DingBot {
     async fn dv_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }

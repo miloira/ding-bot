@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 use super::builders::{self as b, Obj};
 use super::{infer_mime, opt, put_file, read_at_file, req, verr, P};
 use crate::bot::ApiResult;
-use crate::bot::DingTalkBot;
+use crate::bot::DingBot;
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::{done, fail};
 
@@ -1171,7 +1171,7 @@ fn find_view(views: Vec<Obj>, id: &str) -> DtResult<Obj> {
         .ok_or_else(|| verr(format!("未找到筛选视图 {id:?}，请检查 --filter-view-id 是否正确（可通过 filter-view list 查看可用 ID）")))
 }
 
-impl DingTalkBot {
+impl DingBot {
     /* ---------------- 上传 ---------------- */
 
     async fn sheet_upload_credential(

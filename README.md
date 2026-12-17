@@ -69,10 +69,10 @@ target\release\ding-bot.exe status
 
 ```rust
 use ding_bot::guards::{self, RateLimit};
-use ding_bot::{BotOptions, DingTalkBot, ListenSpec};
+use ding_bot::{BotOptions, DingBot, ListenSpec};
 use regex::Regex;
 
-let bot = DingTalkBot::new(BotOptions { dry_run: true, log_dir: Some("logs".into()), ..Default::default() });
+let bot = DingBot::new(BotOptions { dry_run: true, log_dir: Some("logs".into()), ..Default::default() });
 bot.middleware(guards::direct_only());
 bot.middleware(guards::rate_limit(RateLimit { cooldown_seconds: 30, max_per_hour: 40 }));
 bot.hear(Regex::new(r"^查(.+)")?, |msg| async move { msg.reply(&format!("查 {}", msg.cap(1))).await; });
@@ -97,7 +97,7 @@ let v = dt.call_tool("contact", "get_current_user_profile", serde_json::Value::N
 
 **Message**：字段 `text`、`sender`、`sender_id`、`conversation_id`、`message_id`、`is_group`、`is_self`、`quoted`、`forwarded`、`raw`；方法 `reply`、`reply_markdown`、`quote`（引用回复）、`react`、`unreact`、`mark_read`、`forward_to`、`cap(i)`、`skip(reason)`。
 
-**DingTalkBot**（目标 `Target::OpenDingTalkId / UserId / Group / UserQuery / ChatQuery`），返回 `ApiResult { ok, data, error, error_code, dry_run, already_sent, tool, arguments }`：
+**DingBot**（目标 `Target::OpenDingTalkId / UserId / Group / UserQuery / ChatQuery`），返回 `ApiResult { ok, data, error, error_code, dry_run, already_sent, tool, arguments }`：
 
 | 方法 | MCP 工具 |
 |---|---|

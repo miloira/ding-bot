@@ -22,7 +22,7 @@ use super::common::{
     call, dry_preview, fail_at, find_named_object_list, need, pagination, string_value, type_name,
     write, MAIN,
 };
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{rerr, verr};
 
@@ -578,7 +578,7 @@ fn find_aitable_object_list(value: &Value, names: &[&str]) -> Option<Vec<Map<Str
 
 /// dws `loadAitableFieldTypes`：`aitable/get_fields {baseId, tableId}`。
 async fn load_field_types(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base_id: &str,
     table_id: &str,
 ) -> DtResult<FieldTypes> {
@@ -922,7 +922,7 @@ fn is_tool_not_found(e: &DtError) -> bool {
 
 /// dws `aitabletarget.SearchEntities`：`aitable/search_entities {entityType, keyword, limit, cursor?}`，读完所有页。
 async fn search_entities(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     et: EntityType,
     keyword: &str,
 ) -> DtResult<Vec<Candidate>> {
@@ -1044,7 +1044,7 @@ async fn search_entities(
 }
 
 /// dws `aitabletarget.ResolveEntity`：只接受唯一的精确名称匹配。
-async fn resolve_entity(bot: &DingTalkBot, et: EntityType, query: &str) -> DtResult<EntityRef> {
+async fn resolve_entity(bot: &DingBot, et: EntityType, query: &str) -> DtResult<EntityRef> {
     let cands = search_entities(bot, et, query).await?;
     let q = normalize_entity_name(query).to_lowercase();
     let exact: Vec<Candidate> = cands
@@ -1169,7 +1169,7 @@ fn normalize_stable_ref(et: EntityType, v: &Map<String, Value>) -> DtResult<Valu
 
 /// 实体解析上下文：同一次归一里按 (类型, 名称) 缓存解析结果。
 struct EntityCx<'a> {
-    bot: &'a DingTalkBot,
+    bot: &'a DingBot,
     cache: Mutex<HashMap<String, EntityRef>>,
 }
 
@@ -1274,7 +1274,7 @@ fn normalize_entity_condition<'a>(
 
 /// dws `normalizeAitableViewFilterEntities`：写之前解析所有 entityName，返回新的 filter 与是否做过搜索。
 async fn normalize_filter_entities(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     filter: &[Value],
     types: &FieldTypes,
 ) -> DtResult<(Vec<Value>, bool)> {
@@ -1461,7 +1461,7 @@ fn compare_read_back(
 
 /// dws `getViewRaw`：`aitable/get_views {baseId, tableId, viewIds:[viewId]}`，取 `data.views[0]`。
 async fn get_view_raw(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base_id: &str,
     table_id: &str,
     view_id: &str,
@@ -1502,7 +1502,7 @@ async fn get_view_raw(
 
 /// dws `readExactParityView`：`aitable/get_views`，按 viewId 精确选一条，并核对 baseId / tableId。
 async fn read_exact_parity_view(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base_id: &str,
     table_id: &str,
     id: &str,
@@ -1740,7 +1740,7 @@ fn declared_value_matches(actual: &Value, expected: &Value) -> bool {
 /// dws `normalizeAndValidateViewConfig` / `NormalizeAITableViewConfig`：create/update --config 写入前的校验与归一
 /// （含 config.filter 字段类型校验与实体名称解析，必要时只读调用 `aitable/get_fields`、`aitable/search_entities`）。
 pub(super) async fn normalize_view_config(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base_id: &str,
     table_id: &str,
     cfg: &mut Map<String, Value>,
@@ -1797,7 +1797,7 @@ fn after_write_fail(tool: &str, args: &Value, data: Value, e: DtError) -> ApiRes
 /// `params` 已含 baseId/tableId/viewId 及可选 newViewName/viewDescription；`config` 为解析好的 --config。
 /// 流程：归一校验 config → dry_run 预览 → 写前读视图 → `aitable/update_view` → 读回核对 config / 名称 / 描述。
 pub(super) async fn filtered_view_update(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     mut params: Map<String, Value>,
     mut config: Map<String, Value>,
 ) -> ApiResult {
@@ -1914,7 +1914,7 @@ pub(super) async fn filtered_view_update(
 
 /// `view update filter` 在写入之前的准备：校验、字段类型、实体解析。返回 (filter, resolutionPerformed, fieldTypes)。
 async fn prepare_update_filter(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base_id: &str,
     table_id: &str,
     filter_json: &str,
@@ -1931,7 +1931,7 @@ async fn prepare_update_filter(
     Ok((filter, performed, types))
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 更新视图筛选（dws `aitable view update filter`）。
     ///
     /// `filter_json` 是 dws 的 `--json`：叶子条件数组、单个叶子对象，或唯一的一层 `and`/`or` 根
@@ -2334,9 +2334,9 @@ mod tests {
         }
     }
 
-    fn mock_bot(dry_run: bool) -> (DingTalkBot, Calls) {
+    fn mock_bot(dry_run: bool) -> (DingBot, Calls) {
         let calls: Calls = Default::default();
-        let b = DingTalkBot::with_caller(
+        let b = DingBot::with_caller(
             crate::bot::BotOptions {
                 dry_run,
                 cwd: std::env::temp_dir(),

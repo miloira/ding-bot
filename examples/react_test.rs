@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use ding_bot::{BotEvent, BotOptions, DingTalkBot, MgetOptions, SendOptions, Target};
+use ding_bot::{BotEvent, BotOptions, DingBot, MgetOptions, SendOptions, Target};
 use serde_json::Value;
 
 fn show(title: &str, r: &ding_bot::ApiResult) {
@@ -24,7 +24,7 @@ fn show(title: &str, r: &ding_bot::ApiResult) {
 }
 
 /// 读回消息，返回 (会话 ID, reactions 投影)。
-async fn read_back(bot: &DingTalkBot, mid: &str) -> (String, Value) {
+async fn read_back(bot: &DingBot, mid: &str) -> (String, Value) {
     let r = bot
         .get_messages_by_ids_with(&[mid], MgetOptions { no_threads: true, ..Default::default() })
         .await;
@@ -40,7 +40,7 @@ async fn read_back(bot: &DingTalkBot, mid: &str) -> (String, Value) {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let bot = DingTalkBot::new(BotOptions { log_dir: Some("logs".into()), ..Default::default() });
+    let bot = DingBot::new(BotOptions { log_dir: Some("logs".into()), ..Default::default() });
     bot.on(|ev| {
         if let BotEvent::Error(e) = ev {
             eprintln!("[error] {e}");

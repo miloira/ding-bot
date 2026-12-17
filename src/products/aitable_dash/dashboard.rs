@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::DtError;
 use crate::products::oa::common::{done, fail, verr};
 
@@ -94,7 +94,7 @@ fn share_type_ok(v: &Option<String>) -> Result<(), DtError> {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 获取 dashboard config 的结构示例（dws `aitable +dashboard-config-example` / `aitable dashboard config-example`）。
     ///
     /// 调用 `aitable/get_dashboard_config_example`（参数 `{}`），原样返回响应。

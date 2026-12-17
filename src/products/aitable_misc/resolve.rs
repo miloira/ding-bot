@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::aitable_record::AitableRecordQueryOptions;
 use crate::products::oa::common::{rerr, verr};
@@ -45,7 +45,7 @@ fn candidates_text(c: &[(String, String)]) -> String {
 
 /// dws `ResolveChildName`：读取完整 get_fields / get_views 目录，零命中或多命中都失败。
 async fn resolve_child(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base: &str,
     table: &str,
     kind: &str,
@@ -129,7 +129,7 @@ fn split_list(v: &[String]) -> Vec<String> {
         .collect()
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 按精确名称唯一定位字段（dws `aitable +resolve-field`）。
     ///
     /// 读取完整 `get_fields` 目录，名称大小写不敏感地精确匹配；零命中（`target_not_found`）、多命中

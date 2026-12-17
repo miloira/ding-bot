@@ -10,7 +10,7 @@
 //! 快捷命令和原子命令调用同一个工具、参数一致时合并成一个方法（例如 `+thread-list` 与 `thread list`），
 //! 返回快捷命令的严格校验投影，并在 `data.raw` 里保留原始响应；方法注释里标了对应的全部 dws 命令。
 //!
-//! 只读方法走 [`DingTalkBot::read`]（不受 dry_run 影响）；写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 只读方法走 [`DingBot::read`]（不受 dry_run 影响）；写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）。
 //! 本地文件（附件上传、附件下载、EML 导出）只接受 `options().cwd` 内的相对路径。
 
 use std::collections::{BTreeSet, HashMap};
@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult, ErrorKind};
 use crate::guards::StrList;
@@ -1279,7 +1279,7 @@ fn check_employee(v: &Value) -> bool {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     async fn mail_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -267,7 +267,7 @@ fn parse_default_import_target(v: &Value) -> R<String> {
     Ok(root.to_string())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 提交导出任务（dws `doc +export-submit`，`submit_export_job`），返回 jobId。只能用 [`Self::doc_export_get`] 恢复。
     pub async fn doc_export_submit(&self, node: &str, export_format: Option<&str>) -> ApiResult {
         let r = async {

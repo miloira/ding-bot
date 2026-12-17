@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::core::{self, Obj, SERVER};
 use super::text::DEFAULT_LINE_HEIGHT;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::auth::atomic_write;
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::{DtError, DtResult};
@@ -1176,7 +1176,7 @@ fn jnum(v: f64) -> Value {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     fn wb_render_source(&self, raw: &str) -> DtResult<String> {
         let raw = raw.trim();
         if raw.is_empty() {

@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::common::*;
 use super::write::read_exact;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult};
 
 const MAX_ATTACHMENT: u64 = 100 * 1024 * 1024;
@@ -51,7 +51,7 @@ pub struct AitableAttachmentRemoveOptions {
 
 /// 读取一个附件单元格（记录必须按 ID 精确返回；缺失或 null 视为空列表）。
 async fn read_cell(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base: &str,
     table: &str,
     record: &str,
@@ -429,7 +429,7 @@ fn verify_removal(actual: &[Obj], p: &RemovalPlan, name: &str) -> DtResult<()> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 为 attachment 字段申请 OSS 直传地址（dws `aitable attachment upload` / `+attachment-upload` →
     /// `prepare_attachment_upload`）：返回 uploadUrl / uploadHeaders / fileToken；`size` 须 > 0。
     pub async fn aitable_attachment_upload(

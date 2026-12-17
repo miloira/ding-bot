@@ -7,7 +7,7 @@
 //! （按快捷命令的严格校验实现）；语义不同的（如 `update title` 与 `+update`）各自一个方法。
 //! 每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 //! 快捷命令在 dry_run 下与 dws `--dry-run` 一样只返回执行计划（`data.executed=false`），不访问远端。
 //! 本地文件（上传的音视频、下载 / 导出目标）都限制在 [`BotOptions::cwd`](crate::bot::BotOptions::cwd) 内。
 
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult, ErrorKind};
 use crate::products::oa::common::parse_flex_millis;
 use data::{bad, result_obj, task_uuid, Page};
@@ -979,7 +979,7 @@ struct UploadArgs<'a> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     /* ---------------- 内部 ---------------- */
 
     async fn mrd(&self, tool: &str, args: Value) -> DtResult<Value> {
@@ -3999,7 +3999,7 @@ pub struct MinutesTranscriptOptions {
     pub page_limit: Option<i64>,
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 我创建的听记里最新一条的 taskUuid（可按关键词缩小范围）；没有听记时报“暂无妙记”。
     async fn smart_latest_minutes(&self, keyword: Option<&str>) -> DtResult<String> {
         let mut a = json!({ "belongingConditionId": "created", "maxResults": 20 });

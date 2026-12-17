@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use super::shortcuts::{apply_cursor, containers, first_s, DevappCursor, Obj, P};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{done, fail, rerr, verr};
@@ -502,7 +502,7 @@ fn debug_not_passed(content: &Obj) -> Option<(&'static str, String)> {
     ))
 }
 
-impl DingTalkBot {
+impl DingBot {
     fn de_path(&self, raw: &str) -> DtResult<PathBuf> {
         safe_input_path(&self.options().cwd, raw.trim())
     }

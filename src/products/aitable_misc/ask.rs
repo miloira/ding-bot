@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -139,7 +139,7 @@ fn validate(data: &Value) -> Result<(), String> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 用自然语言向 AI 表格提问统计类问题（dws `aitable ask`）。
     ///
     /// 服务端生成并执行只读 SQL、做数据体检，返回 `{status, askId, understanding, assumptions, claims,

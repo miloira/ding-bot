@@ -5,13 +5,13 @@
 //! 和 `internal/shortcut/aisearch/aisearch.go`（`aisearch +search-person|+search-enterprise|+search-behavior`，
 //! 严格校验与投影）。每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 全部是只读操作（[`DingTalkBot::read`] 语义，不受 dry_run 影响）。时间按东八区计算。
+//! 全部是只读操作（[`DingBot::read`] 语义，不受 dry_run 影响）。时间按东八区计算。
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, Months, NaiveDateTime, TimeZone};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::guards::StrList;
 
@@ -1005,7 +1005,7 @@ fn non_empty(v: &Option<String>) -> Option<String> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     async fn ai_call(&self, product: &str, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(product, tool, args).await
     }

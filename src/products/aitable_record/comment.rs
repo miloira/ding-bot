@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::query::unified_data;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::DtResult;
 
 const MAX_NODES: usize = 100;
@@ -217,7 +217,7 @@ fn check_item(tool: &str, v: &Value) -> DtResult<()> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 分页查询记录评论（dws `aitable comment list` → `list_comments`）：`limit` 1-100（默认 50）→ pageSize，
     /// `cursor` → nextToken；返回 `comments` 与 `pagination{endpointExhausted,nextToken}`，comments 为空不代表结束。
     pub async fn aitable_comment_list(

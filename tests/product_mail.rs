@@ -37,9 +37,9 @@ fn bot_in(
     cwd: PathBuf,
     dry_run: bool,
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         BotOptions {
             dry_run,
             cwd,
@@ -57,11 +57,11 @@ fn bot_in(
 fn bot(
     dry: bool,
     f: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     bot_in(std::env::temp_dir(), dry, f)
 }
 
-fn ok_bot() -> (DingTalkBot, Calls) {
+fn ok_bot() -> (DingBot, Calls) {
     bot(false, |_, _| Ok(json!({ "success": true })))
 }
 
@@ -217,7 +217,7 @@ async fn message_search_and_list() {
     );
 }
 
-fn message_bot() -> (DingTalkBot, Calls) {
+fn message_bot() -> (DingBot, Calls) {
     bot(false, |tool, a| match tool {
         "list_user_mailboxes" => Ok(
             json!({ "success": true, "emailAccounts": [{ "email": "me@x.com", "type": "ENTERPRISE" }] }),
@@ -473,7 +473,7 @@ async fn send_with_attachments_uploads_then_sends_draft() {
     assert_eq!(plan["attachments"], json!(["a.txt"]));
 }
 
-fn draft_bot() -> (DingTalkBot, Calls) {
+fn draft_bot() -> (DingBot, Calls) {
     bot(false, |tool, _| match tool {
         "list_user_mailboxes" => Ok(json!({ "success": true, "emailAccounts": [] })),
         "create_reply_draft"
@@ -726,7 +726,7 @@ async fn draft_update_with_attachment_reads_back() {
     assert_eq!(got.lock().unwrap().len(), 1);
 }
 
-fn verify_bot(subject: &'static str) -> (DingTalkBot, Calls) {
+fn verify_bot(subject: &'static str) -> (DingBot, Calls) {
     bot(false, move |tool, _| match tool {
         "create_draft" | "update_draft" => {
             Ok(json!({ "success": true, "result": { "message": { "id": "d1" } } }))
@@ -1324,7 +1324,7 @@ async fn template_update_hint_for_non_draft() {
     assert!(r.error.unwrap().contains("仅支持更新草稿模板"));
 }
 
-fn template_bot(name: &'static str) -> (DingTalkBot, Calls) {
+fn template_bot(name: &'static str) -> (DingBot, Calls) {
     bot(false, move |tool, _| match tool {
         "create_user_message_template" => Ok(json!({ "success": true, "id": "tp1" })),
         "update_user_message_template" => Ok(json!({ "success": true })),
@@ -1673,7 +1673,7 @@ async fn mailbox_calendars() {
 
 /* ---------------- 摘要类快捷命令 ---------------- */
 
-fn smart_bot() -> (DingTalkBot, Calls) {
+fn smart_bot() -> (DingBot, Calls) {
     bot(false, |tool, a| match tool {
         "list_user_mailboxes" => Ok(json!({ "success": true, "emailAccounts": ["me@x.com"] })),
         "list_folders" => Ok(

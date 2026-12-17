@@ -37,9 +37,9 @@ fn bot_in(
     cwd: PathBuf,
     dry_run: bool,
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         BotOptions {
             dry_run,
             cwd,
@@ -57,7 +57,7 @@ fn bot_in(
 fn bot(
     dry: bool,
     f: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     bot_in(std::env::temp_dir(), dry, f)
 }
 

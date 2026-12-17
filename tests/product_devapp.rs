@@ -29,9 +29,9 @@ impl ToolCaller for Mock {
 fn bot_with(
     dry_run: bool,
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         BotOptions {
             dry_run,
             ..Default::default()
@@ -46,7 +46,7 @@ fn bot_with(
 
 fn bot(
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     bot_with(false, respond)
 }
 
@@ -641,9 +641,9 @@ mod dev_subcommands {
     use ding_bot::products::devapp::liteapp::*;
     use ding_bot::products::devapp::mcp::*;
 
-    fn bot_in(dir: &std::path::Path, dry_run: bool) -> (DingTalkBot, Calls) {
+    fn bot_in(dir: &std::path::Path, dry_run: bool) -> (DingBot, Calls) {
         let calls: Calls = Default::default();
-        let b = DingTalkBot::with_caller(
+        let b = DingBot::with_caller(
             BotOptions {
                 dry_run,
                 cwd: dir.to_path_buf(),

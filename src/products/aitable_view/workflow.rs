@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use serde_json::{json, Map, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{rerr, verr};
 
@@ -215,7 +215,7 @@ fn tool_not_found(e: &DtError) -> bool {
     .any(|k| s.contains(k))
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 启用工作流（dws `aitable +workflow-enable` / `aitable workflow enable`）。
     pub async fn aitable_workflow_enable(&self, base_id: &str, workflow_id: &str) -> ApiResult {
         write(

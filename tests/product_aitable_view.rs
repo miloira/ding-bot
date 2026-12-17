@@ -29,9 +29,9 @@ impl ToolCaller for Mock {
 fn bot(
     dry_run: bool,
     respond: impl Fn(&str, &str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         BotOptions {
             dry_run,
             cwd: std::env::temp_dir(),

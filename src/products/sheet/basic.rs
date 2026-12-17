@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 use super::builders::{self as b, Obj};
 use super::{opt, read_at_file, req, verr, P};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{files, DtResult};
 use crate::products::oa::common::{done, fail};
 
@@ -461,7 +461,7 @@ fn parse_json<T: serde::de::DeserializeOwned>(raw: &str, flag: &str) -> DtResult
     serde_json::from_str(raw).map_err(|e| verr(format!("--{flag} JSON 解析失败: {e}")))
 }
 
-impl DingTalkBot {
+impl DingBot {
     /* ---------------- 工作簿 / 工作表 ---------------- */
 
     /// 新建在线电子表格文档（dws `sheet create`）。写操作。
@@ -643,7 +643,7 @@ impl DingTalkBot {
     /* ---------------- 区域 ---------------- */
 
     /// 读取区域单元格（dws `sheet range read`）。返回服务端原始数据（可能被截断，见 hasMore），
-    /// 去掉全空的 dataValidation / hyperlink。严格读取请用 [`DingTalkBot::sheet_read`]。
+    /// 去掉全空的 dataValidation / hyperlink。严格读取请用 [`DingBot::sheet_read`]。
     pub async fn sheet_range_read(&self, o: super::SheetReadOptions) -> ApiResult {
         let tool = "get_cell_infos";
         if let Err(e) = req(&o.node, "node") {

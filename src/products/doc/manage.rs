@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 
 use super::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::resolver::{self, Need};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
@@ -1066,7 +1066,7 @@ fn access_envelope(operation: &str, data: Value) -> Value {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     /// 按关键词或过滤条件搜索有权限的文档（dws `doc +search`；兼容 dws `doc search`）。
     ///
     /// `search_documents`（keyword、extensions、时间范围、人员、知识库过滤；pageSize / pageToken 分页），投影为

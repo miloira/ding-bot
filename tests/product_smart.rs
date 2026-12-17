@@ -24,9 +24,9 @@ impl ToolCaller for Mock {
     }
 }
 
-fn bot(dry_run: bool, f: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static) -> (DingTalkBot, Calls) {
+fn bot(dry_run: bool, f: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         BotOptions { dry_run, cwd: std::env::temp_dir(), ..Default::default() },
         Arc::new(Mock { calls: calls.clone(), respond: Box::new(f) }),
     );

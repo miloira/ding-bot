@@ -10,7 +10,7 @@ use super::view_filter::{
     annotate_view_update_error, filtered_view_update, normalize_view_config,
     normalize_view_config_block,
 };
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{post_write, rerr, verr};
 
@@ -220,7 +220,7 @@ fn view_get_project(data: &Value) -> DtResult<Vec<Value>> {
 
 /// dws `getViewRaw`：get_views 过滤单个 viewId，返回 (视图, viewType)。
 async fn get_view_raw(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base_id: &str,
     table_id: &str,
     view_id: &str,
@@ -320,7 +320,7 @@ fn put_bool(out: &mut Map<String, Value>, key: &str, v: Option<bool>) {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     /* ---------------- 内部：按属性读写 ---------------- */
 
     #[allow(clippy::too_many_arguments)]

@@ -50,7 +50,7 @@ fn make(
     dry_run: bool,
     cwd: Option<PathBuf>,
     respond: impl Fn(&str, &str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
     let mut opts = BotOptions {
         dry_run,
@@ -59,7 +59,7 @@ fn make(
     if let Some(c) = cwd {
         opts.cwd = c;
     }
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         opts,
         Arc::new(Mock {
             calls: calls.clone(),
@@ -71,7 +71,7 @@ fn make(
 
 fn bot(
     respond: impl Fn(&str, &str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     make(false, None, respond)
 }
 

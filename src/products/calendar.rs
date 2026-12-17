@@ -6,15 +6,15 @@
 //! - `internal/shortcut/calendar/*.go` + `internal/shortcut/calendarcompat`：快捷命令（`calendar +xxx`），
 //!   严格校验响应、投影成稳定字段，写操作写后读回验证。
 //!
-//! 每个方法的文档注释第一行标了对应的 dws 命令。读操作走 [`DingTalkBot::read`]（不受 dry_run 影响），
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 每个方法的文档注释第一行标了对应的 dws 命令。读操作走 [`DingBot::read`]（不受 dry_run 影响），
+//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）。
 //!
 //! 时间：dws 默认值（“今天”、“当前时间起 1 小时”）用的是 CLI 本机时区，这里固定按东八区计算；
 //! 不带时区的时间串按 Asia/Shanghai 解释（与 dws `ParseISOTimeToMillis` 一致）。
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 
 const P: &str = "calendar";
@@ -561,7 +561,7 @@ fn done(tool: &str, data: Value) -> ApiResult {
     }
 }
 
-async fn fetch(bot: &DingTalkBot, tool: &str, args: Value) -> Step<Value> {
+async fn fetch(bot: &DingBot, tool: &str, args: Value) -> Step<Value> {
     let r = bot.read(P, tool, args).await;
     if r.ok {
         Ok(r.data.unwrap_or(Value::Null))
@@ -1458,7 +1458,7 @@ fn check_free_busy(v: &Option<String>) -> Step<()> {
 /* 原子命令（internal/helpers/calendar.go）                             */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     async fn calendar_sorted_events(
         &self,
         tool: &str,
@@ -2206,7 +2206,7 @@ const BOOK_ROW: &[(&str, &[&str])] = &[
     ("type", &["type", "calendarType", "calendar_type"]),
 ];
 
-impl DingTalkBot {
+impl DingBot {
     /// 查询日程列表（dws `calendar +agenda`）：严格校验、投影为 eventId/summary/start/end/status/location，
     /// 并给出分页终态（complete / hasMore / nextCursor）。不传时间默认今天。
     pub async fn calendar_agenda(&self, o: CalendarAgendaOptions) -> ApiResult {

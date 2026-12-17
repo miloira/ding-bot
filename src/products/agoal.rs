@@ -11,7 +11,7 @@
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{cst, done, fail, rerr, verr};
 
@@ -429,7 +429,7 @@ fn submission_list(v: Option<&Value>) -> DtResult<Vec<Obj>> {
 const SUBMISSION_READ_PAGE_SIZE: i64 = 100;
 const SUBMISSION_MAX_PAGES: i64 = 20;
 
-impl DingTalkBot {
+impl DingBot {
     async fn agoal_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }

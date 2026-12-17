@@ -1,6 +1,6 @@
 //! ding-bot 账号工具：登录、查看登录态、退出登录（登录态与 dws 共用）。
 //!
-//! 收发消息、自动回复等功能都在库里（`ding_bot::DingTalkBot`），用法见 `examples/`。
+//! 收发消息、自动回复等功能都在库里（`ding_bot::DingBot`），用法见 `examples/`。
 //!
 //! 用法：
 //!   ding-bot login  [--device] [--intl] [--no-browser] [--config-dir <目录>]

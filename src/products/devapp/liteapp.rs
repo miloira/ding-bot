@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 use super::shortcuts::{Obj, P};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{fail, verr};
 
@@ -51,7 +51,7 @@ fn app_id_args(id: &str) -> DtResult<Obj> {
     Ok(a)
 }
 
-impl DingTalkBot {
+impl DingBot {
     async fn la_write(&self, label: &str, tool: &str, args: DtResult<Obj>) -> ApiResult {
         let to = args
             .as_ref()

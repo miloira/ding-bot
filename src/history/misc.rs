@@ -7,7 +7,7 @@ use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::{json, Map, Value};
 
 use super::{failure, finish, ledger, page_delay, request_size, DownloadTo, PageLedger};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::chatmsg::{self, project_message, stable_message_id};
 use crate::dingtalk::{chat, DtError, DtResult};
 
@@ -99,7 +99,7 @@ fn int_cursor(v: &Option<Value>) -> Result<u64, ()> {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     /* ---------------- 收藏 ---------------- */
 
     /// 我的收藏（`im/list_message_favorites`），支持自动翻页、消息详情 / reaction / 话题补查。

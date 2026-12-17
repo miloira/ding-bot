@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 use super::common::*;
 use super::transfer::{self, DriveUpload};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::DtError;
 
 /// `drive +list`
@@ -199,7 +199,7 @@ fn version_number(v: &Value) -> Option<i64> {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     async fn drive_get(&self, product: &str, tool: &str, args: Value) -> FResult<Obj> {
         let d = self.caller().call(product, tool, args).await?;
         Ok(require_object(&d, &format!("{product}/{tool}"))?)

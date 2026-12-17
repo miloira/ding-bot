@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, BotContent, BotTarget, DingTalkBot, SendOptions, Target, WriteMeta};
+use crate::bot::{ApiResult, BotContent, BotTarget, DingBot, SendOptions, Target, WriteMeta};
 use crate::dingtalk::chat::{self, ResolvedTarget};
 use crate::dingtalk::chatmsg;
 use crate::dingtalk::files::{self, UploadTarget};
@@ -237,7 +237,7 @@ pub struct StreamCardOptions {
     pub at_all: bool,
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 发送后处理：附加回执；`wait` 时轮询送达状态。
     pub(crate) async fn after_send(
         &self,

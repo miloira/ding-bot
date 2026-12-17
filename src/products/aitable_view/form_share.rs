@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 
 use super::common::{self, fail_at, need, ok_at, HELPER, MAIN};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -978,7 +978,7 @@ fn notify_params(o: &AitableFormShareNotifyOptions) -> DtResult<Value> {
 /* 命令                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     /// 读取表单分享配置（dws `aitable +form-share-get` / `aitable form share get`）。
     ///
     /// 调 `aitable-helper/get_share_form_config`；`data` 为服务端 data 原样，另附 `warnings`（meta.suggestions）。

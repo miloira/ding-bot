@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::core::{self, non_empty_str, Obj, SERVER};
 use super::shortcuts::set_err;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::files::{safe_filename, safe_input_path};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
@@ -115,7 +115,7 @@ fn s_of(m: &Obj, k: &str) -> String {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 读取白板原始结果（dws `whiteboard query`，原子命令，透传）。参数语义同 [`Self::whiteboard_query`]。
     pub async fn whiteboard_query_atomic(
         &self,

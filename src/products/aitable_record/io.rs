@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use super::attachment::put_bytes;
 use super::common::*;
 use super::query::unified_data;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult};
 
 const EXPORT_HOP_MS: i64 = 5000;
@@ -320,7 +320,7 @@ fn validate_import_url(raw: &str) -> DtResult<()> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 导出 AI 表格数据（dws `aitable export data` / `+export-data` → `export_data`）：不传 task_id 时按 scope /
     /// format 创建任务；未显式 `timeout_ms` 时每跳等待 5000ms，返回 pending + taskId 则在 `timeout`（默认 45s）
     /// 预算内按 taskId 续等，预算将尽时返回最后的 pending 回执。

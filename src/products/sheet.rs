@@ -4,20 +4,20 @@
 //!
 //! 移植自 dws：
 //! - `internal/shortcut/sheet/sheet.go`：快捷命令 `sheet +list-sheets`、`sheet +read`（严格校验、投影、
-//!   截断即失败）→ [`DingTalkBot::sheet_list_sheets`]、[`DingTalkBot::sheet_read`]。
+//!   截断即失败）→ [`DingBot::sheet_list_sheets`]、[`DingBot::sheet_read`]。
 //! - `internal/helpers/sheet*.go`（及共用的 `comment_base.go`、`import_flow.go`）：原子命令
 //!   （`sheet create|list|info|range ...|filter ...` 等），参数键名、默认值、校验与 dws 一致。
 //!   快捷命令和原子命令语义不同（原子命令返回原始数据），所以 `+list-sheets` / `list`、`+read` / `range read`
 //!   分别是两个方法。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 //! dws 对删除类命令要求 `--yes` 的交互确认没有移植（调用即视为已确认）。
 //!
 //! 本地文件：`@文件路径`（CSV、JSON 配置、图表 / 透视表配置等）和上传文件都相对 [`crate::BotOptions::cwd`]，
 //! 且不能越出该目录；dws 里用 `-` 表示从 stdin 读取，ding-bot 不支持（返回参数错误）。
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::devdoc::rc;
 use crate::products::oa::common::{done, fail};
@@ -147,7 +147,7 @@ pub(crate) async fn put_file(
     Ok(())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// sheet 写操作：受 dry_run 控制；日志 `to` 带上 nodeId / sheetId。
     pub(crate) async fn sheet_write(
         &self,
@@ -472,7 +472,7 @@ fn optional_nonblank(v: &Option<String>, flag: &str) -> DtResult<()> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 严格列出工作表，可按完整标题精确筛选（dws `sheet +list-sheets`）。
     ///
     /// `get_all_sheets {nodeId}`；每项需有唯一 sheetId 和标题（name / title），投影为

@@ -16,7 +16,7 @@ use super::common::{
 use super::view_preset::{
     api_err, obj, preserve_navigation, read_obj, response_object, step, write_strict, Comp,
 };
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::verr;
@@ -238,7 +238,7 @@ fn workflow_verification(id: &str, w: &Map<String, Value>, valid: bool) -> Map<S
 
 /// dws `readWorkflowFromList`：按 100 条一页翻 list_workflows 找目标流程（最多 10000 条）。
 async fn read_workflow_from_list(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base_id: &str,
     workflow_id: &str,
 ) -> DtResult<Map<String, Value>> {
@@ -272,7 +272,7 @@ async fn read_workflow_from_list(
 
 /// dws `resolveWorkflowDSL`：内联 JSON 或 `@文件`（相对 `cwd`，经 `safe_input_path`）。
 /// `-`（stdin）在库调用里不可用，直接报错。
-fn resolve_workflow_dsl(bot: &DingTalkBot, raw: &str) -> DtResult<Value> {
+fn resolve_workflow_dsl(bot: &DingBot, raw: &str) -> DtResult<Value> {
     let raw = raw.trim();
     let text = if raw == "-" {
         return Err(verr(
@@ -321,7 +321,7 @@ fn resolve_workflow_dsl(bot: &DingTalkBot, raw: &str) -> DtResult<Value> {
 
 /// dws `executeAitableWorkflowPublish`：调一次（不重试），回包必须是 JSON 对象且 valid=true、flowId 非空。
 /// 校验失败时 `ok=false`，`data` 仍保留原始回包（便于读取 issues）。
-async fn publish(bot: &DingTalkBot, tool: &str, args: DtResult<Value>) -> ApiResult {
+async fn publish(bot: &DingBot, tool: &str, args: DtResult<Value>) -> ApiResult {
     let args = match args {
         Ok(a) => a,
         Err(e) => return fail_at(MAIN, tool, &e),
@@ -362,7 +362,7 @@ fn comp_fail(c: &Comp, tool: &str, msg: impl Into<String>, retryable: bool) -> A
     c.fail(MAIN, tool, &api_err(msg), retryable)
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// 创建并发布自动化工作流（dws `aitable workflow create`）。
     ///
     /// 调 `aitable/create_workflow`（非幂等，不重试）。回包必须含 `valid=true` 与非空 `flowId`，

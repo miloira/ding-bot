@@ -7,14 +7,14 @@
 //!
 //! [`common`] 里是 oa / report / ding 三个产品共用的小工具（校验错误、响应错误、写后校验、时间解析等）。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult};
 use common::{cst, done, fail, parse_flex_millis, required, rerr, trim_list, verr};
 
@@ -1773,7 +1773,7 @@ fn after_write_err(r: ApiResult, e: DtError) -> ApiResult {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     async fn oa_instance_page(
         &self,
         tool: &str,
@@ -1837,7 +1837,7 @@ impl DingTalkBot {
     }
 
     /// 查询我已处理过的审批（dws `oa +list-executed` / `oa approval list-executed`）→ `oa/get_done_tasks`。
-    /// 校验与返回结构同 [`DingTalkBot::oa_list_pending`]；支持 `process_instance_status`。
+    /// 校验与返回结构同 [`DingBot::oa_list_pending`]；支持 `process_instance_status`。
     pub async fn oa_list_executed(&self, o: OaApprovalListOptions) -> ApiResult {
         let k = ListKind {
             status: true,
@@ -1848,7 +1848,7 @@ impl DingTalkBot {
     }
 
     /// 查询我已发起的审批（dws `oa +list-submitted` / `oa approval list-submitted`）→ `oa/get_submitted_instances`。
-    /// 校验与返回结构同 [`DingTalkBot::oa_list_pending`]；支持 `process_instance_status`。
+    /// 校验与返回结构同 [`DingBot::oa_list_pending`]；支持 `process_instance_status`。
     pub async fn oa_list_submitted(&self, o: OaApprovalListOptions) -> ApiResult {
         let k = ListKind {
             status: true,
@@ -1859,7 +1859,7 @@ impl DingTalkBot {
     }
 
     /// 查询抄送我的审批（dws `oa +list-cc` / `oa approval list-cc`）→ `oa/get_noticed_instances`。
-    /// 校验与返回结构同 [`DingTalkBot::oa_list_pending`]；支持 `unread_only`（空终页必须带 hasMore）。
+    /// 校验与返回结构同 [`DingBot::oa_list_pending`]；支持 `unread_only`（空终页必须带 hasMore）。
     pub async fn oa_list_cc(&self, o: OaApprovalListOptions) -> ApiResult {
         let k = ListKind {
             unread_only: true,
@@ -1917,7 +1917,7 @@ impl DingTalkBot {
 
     /// 近 90 天待我审批的首页摘要（dws `oa +pending`）→ `oa/get_todo_tasks`。
     ///
-    /// `limit` 1-100（默认 20）；仍有后续页时失败（改用 [`DingTalkBot::oa_list_pending`]）。
+    /// `limit` 1-100（默认 20）；仍有后续页时失败（改用 [`DingBot::oa_list_pending`]）。
     /// 返回 `{count, pending[...], complete: true}`。
     pub async fn oa_pending(&self, limit: Option<i64>) -> ApiResult {
         let limit = match validate_limit(limit) {
@@ -2175,7 +2175,7 @@ impl DingTalkBot {
     }
 
     /// 获取审批任务的被催办人 userId（dws `oa approval ding-info`）→ `oa/oa_ding_user`，原样返回。
-    /// 返回的 userId 可交给 [`DingTalkBot::ding_robot_send`] 发 DING 催办。
+    /// 返回的 userId 可交给 [`DingBot::ding_robot_send`] 发 DING 催办。
     pub async fn oa_ding_info(&self, task_id: &str) -> ApiResult {
         match required(task_id, "task-id") {
             Ok(id) => self.read(P, "oa_ding_user", json!({ "taskId": id })).await,

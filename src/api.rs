@@ -1,13 +1,13 @@
 //! 会话、群、收藏、事件订阅等操作（原生 MCP 调用）。消息读取在 [`crate::history`]，发送扩展在 [`crate::send`]。
 //!
-//! 读操作走 [`DingTalkBot::read`]（不受 dry_run 影响）；写操作走 [`DingTalkBot::write`]（受 dry_run 控制）。
+//! 读操作走 [`DingBot::read`]（不受 dry_run 影响）；写操作走 [`DingBot::write`]（受 dry_run 控制）。
 //! 返回值都是 [`ApiResult`]，业务数据在 `data`。
 
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, Target, WriteMeta};
+use crate::bot::{ApiResult, DingBot, Target, WriteMeta};
 use crate::dingtalk::chat::{self, ResolvedTarget};
 use crate::dingtalk::chatmsg;
 use crate::dingtalk::event::EventClient;
@@ -201,7 +201,7 @@ fn def_json(d: &Def) -> Value {
     Value::Object(m)
 }
 
-impl DingTalkBot {
+impl DingBot {
     fn fail(e: DtError) -> ApiResult {
         ApiResult::err(&e)
     }

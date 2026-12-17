@@ -29,9 +29,9 @@ impl ToolCaller for Mock {
 fn bot_dry(
     dry_run: bool,
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingTalkBot::with_caller(
+    let b = DingBot::with_caller(
         BotOptions {
             dry_run,
             ..Default::default()
@@ -46,12 +46,12 @@ fn bot_dry(
 
 fn bot(
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingTalkBot, Calls) {
+) -> (DingBot, Calls) {
     bot_dry(false, respond)
 }
 
 /// 总是返回同一个响应。
-fn fixed(v: Value) -> (DingTalkBot, Calls) {
+fn fixed(v: Value) -> (DingBot, Calls) {
     bot(move |_, _| Ok(v.clone()))
 }
 

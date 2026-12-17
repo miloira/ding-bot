@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use super::base::read_created_table;
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 
 /// `aitable_table_create` 的参数。
@@ -137,7 +137,7 @@ fn created_expectation(field: &Value) -> Value {
 }
 
 async fn read_fields_by_ids(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base: &str,
     table: &str,
     ids: &[String],
@@ -202,7 +202,7 @@ fn match_created_fields(
 
 /// dws `callAitableCreateWithWait`（`table create` / `field create` 原子命令的 `--wait`）。
 pub(super) async fn create_with_wait(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     label: &str,
     tool: &str,
     args: Value,
@@ -428,7 +428,7 @@ fn guard_cursor(data: &Value) -> bool {
 
 /// dws `queryAllRecords`：按 20 条分页读完整表；超过上限、游标循环、重复 recordId 都失败。
 async fn query_all_records(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base: &str,
     table: &str,
     max: usize,
@@ -559,7 +559,7 @@ fn unique_valid(ids: &[String], expected: usize) -> bool {
 
 /// dws `createRecordsReconciled`：一次写入 + 不确定时只读对账（`get_record_write_result`），绝不重写。
 async fn create_records_reconciled(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base: &str,
     table: &str,
     records: Vec<Value>,
@@ -639,7 +639,7 @@ async fn create_records_reconciled(
 }
 
 async fn query_records_by_ids(
-    bot: &DingTalkBot,
+    bot: &DingBot,
     base: &str,
     table: &str,
     ids: &[String],
@@ -801,7 +801,7 @@ fn unsupported_reason(ty: &str) -> Option<&'static str> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl DingBot {
     /// 批量获取数据表的表级信息、字段目录与视图目录（dws `aitable +table-get` / `aitable table get` / `table list`）。
     ///
     /// `table_ids` 为空时返回全部表；每项可逗号分隔，单次最多 10 个（服务端校验）。

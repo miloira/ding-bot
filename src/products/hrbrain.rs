@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, DingBot, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::devdoc::rc::{self, Obj};
 use crate::products::oa::common::{done, fail, verr};
@@ -416,7 +416,7 @@ fn csv_values(v: &[String]) -> Vec<String> {
         .collect()
 }
 
-impl DingTalkBot {
+impl DingBot {
     async fn hrbrain_object(
         &self,
         tool: &str,

@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, DingBot};
 use crate::dingtalk::DtError;
 use crate::guards::StrList;
 
@@ -202,7 +202,7 @@ fn id_string(v: Option<&Value>) -> Option<String> {
     }
 }
 
-impl DingTalkBot {
+impl DingBot {
     /// dws `ResolveBaseName`：`search_bases` 逐页读完（最多 50 页）后再选择。
     async fn ait_resolve_base(&self, name: &str, fuzzy: bool) -> Resolved {
         let q = name.trim();
