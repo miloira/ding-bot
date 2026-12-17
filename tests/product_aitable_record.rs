@@ -178,7 +178,7 @@ fn tmpdir() -> PathBuf {
 }
 
 struct Env {
-    bot: DingBot,
+    bot: DingTalkBot,
     calls: Calls,
     table: Arc<Mutex<Table>>,
     dir: PathBuf,
@@ -202,7 +202,7 @@ fn env_with(
     ];
     let table = Arc::new(Mutex::new(t));
     let dir = tmpdir();
-    let bot = DingBot::with_caller(
+    let bot = DingTalkBot::with_caller(
         BotOptions {
             dry_run,
             cwd: dir.clone(),

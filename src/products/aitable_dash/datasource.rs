@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::datasource_source_config;
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{fail, verr};
 
@@ -64,7 +64,7 @@ fn auto_sync(v: &Option<String>) -> DtResult<Option<String>> {
     }
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 为指定 AI 表格创建数据源同步配置（创建数据源表并触发首次全量同步）
     /// （dws `aitable +datasource-create` / `aitable datasource create`）。
     ///

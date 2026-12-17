@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::{validate_root_layout, GRID_V2};
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, post_write, verr};
 
@@ -420,7 +420,7 @@ fn validate_readonly(tool: &str, data: &Obj) -> Result<(), Box<(DtError, Option<
     Ok(())
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// dws `executeParityApp`：执行一个应用模式快捷命令并按协议独立核对。
     async fn aitable_dash_app(
         &self,

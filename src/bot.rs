@@ -1,7 +1,7 @@
-//! [`DingBot`]：把“收”和“发”封装在一起，全部原生实现，不调用 dws.exe。
+//! [`DingTalkBot`]：把“收”和“发”封装在一起，全部原生实现，不调用 dws.exe。
 //!
-//! - 收：[`dingtalk::event`] 个人事件订阅 + Stream 长连接 → [`BotEvent`] / 中间件 / 路由
-//! - 发：[`dingtalk::chat`] 构造参数 → MCP `send_personal_message` 等工具
+//! - 收：[`crate::dingtalk::event`] 个人事件订阅 + Stream 长连接 → [`BotEvent`] / 中间件 / 路由
+//! - 发：[`crate::dingtalk::chat`] 构造参数 → MCP `send_personal_message` 等工具
 //!
 //! 处理链：原始事件 → [`Message`] → 去重 / 过滤自己 → 中间件 → 路由（hear / fallback）。
 //! 写操作受 `dry_run` 控制：dry_run 时只解析目标、拼好参数并记日志，不发请求。
@@ -206,7 +206,7 @@ pub struct ListenerStatus {
     pub subscribe_ids: Vec<String>,
 }
 
-/// bot 发出的事件，用 [`DingBot::on`] 订阅。
+/// bot 发出的事件，用 [`DingTalkBot::on`] 订阅。
 #[derive(Debug, Clone)]
 pub enum BotEvent {
     Ready {
@@ -229,7 +229,7 @@ pub enum BotEvent {
     Recall(Arc<Message>),
     Member(Arc<Message>),
     Other(Arc<Message>),
-    /// [`DingBot::consume`] 收到的事件（不进处理链，不会触发自动回复）。
+    /// [`DingTalkBot::consume`] 收到的事件（不进处理链，不会触发自动回复）。
     Consumed(ConsumedEvent),
 }
 
@@ -371,7 +371,7 @@ struct ListenerEntry {
 #[derive(Clone)]
 pub struct ListenerHandle {
     entry: Arc<ListenerEntry>,
-    bot: DingBot,
+    bot: DingTalkBot,
 }
 
 impl ListenerHandle {
@@ -424,16 +424,16 @@ impl Drop for Inner {
 }
 
 /* ------------------------------------------------------------------ */
-/* DingBot                                                         */
+/* DingTalkBot                                                         */
 /* ------------------------------------------------------------------ */
 
 /// 钉钉本人身份收发框架。克隆开销很小（内部是 `Arc`）。
 #[derive(Clone)]
-pub struct DingBot {
+pub struct DingTalkBot {
     inner: Arc<Inner>,
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 使用本机登录态（与 dws 共用）。
     pub fn new(opts: BotOptions) -> Self {
         let dt = DingTalk::new(opts.config_dir.clone(), opts.profile.clone(), opts.timeout);
@@ -447,7 +447,7 @@ impl DingBot {
     }
 
     fn build(opts: BotOptions, caller: Arc<dyn ToolCaller>, dt: Option<DingTalk>) -> Self {
-        DingBot {
+        DingTalkBot {
             inner: Arc::new(Inner {
                 opts,
                 caller,
@@ -652,7 +652,7 @@ impl DingBot {
 
     /// 按 EventKey 订阅任意个人事件（dws `event consume`）：审批、待办、日程、会议、宜搭、AI 表格、
     /// 文档、好友、听记、群成员变化、互动卡片回调、应用事件等。事件以 [`BotEvent::Consumed`] 发出，
-    /// **不进处理链**，用 [`DingBot::on`] 接收。与 `listen` 共用一条长连接，返回的句柄可单独停止。
+    /// **不进处理链**，用 [`DingTalkBot::on`] 接收。与 `listen` 共用一条长连接，返回的句柄可单独停止。
     pub fn consume(&self, spec: crate::event_ext::ConsumeSpec) -> ListenerHandle {
         let kind = spec
             .label

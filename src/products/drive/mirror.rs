@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 use super::common::*;
 use super::transfer::{self, DriveUpload};
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult};
 
@@ -403,7 +403,7 @@ fn mirror_result(op: &str, data: Value, failed: i64, what: &str) -> ApiResult {
     finish(op, Ok(data))
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// dws `walkRemoteForPush` / `walkRemoteDir`：递归 `drive/list_files`（每页 50，最多 64 层）。
     async fn remote_tree(&self, space: &str, root: &str) -> DtResult<Remote> {
         let mut r = Remote {

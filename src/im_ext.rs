@@ -5,13 +5,13 @@
 //! messages_edit,messages_resource_folder,parity_optimization,reply_extensions}.go` 与
 //! `internal/helpers/chat_batch_audit_join.go`。每个方法注释里标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, SendOptions, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, SendOptions, WriteMeta};
 use crate::dingtalk::chat;
 use crate::dingtalk::chatmsg;
 use crate::dingtalk::resolver;
@@ -203,7 +203,7 @@ fn role_ids_of(data: &Value) -> (Vec<String>, bool) {
     (uniq(ids), true)
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 群名或 openConversationId → openConversationId（群名必须唯一命中）。
     async fn cid_of(&self, group: &str) -> DtResult<String> {
         let g = required(group, "group")?;

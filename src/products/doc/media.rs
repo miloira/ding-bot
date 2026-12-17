@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -109,7 +109,7 @@ pub struct DocResourceUpdateOptions {
     pub image: Option<String>,
     /// 工作目录内封面图片的相对路径（先上传）
     pub file: Option<String>,
-    /// 封面竖直位置 [0,1]（0 顶部、1 底部）；不传不发送
+    /// 封面竖直位置 0～1（0 顶部、1 底部）；不传不发送
     pub position: Option<f64>,
 }
 
@@ -267,7 +267,7 @@ fn parse_default_import_target(v: &Value) -> R<String> {
     Ok(root.to_string())
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 提交导出任务（dws `doc +export-submit`，`submit_export_job`），返回 jobId。只能用 [`Self::doc_export_get`] 恢复。
     pub async fn doc_export_submit(&self, node: &str, export_format: Option<&str>) -> ApiResult {
         let r = async {

@@ -31,7 +31,7 @@ use super::ai_wait::{
     validate_status_receipt, write_json_atomic, Evidence, Metrics, Poll,
 };
 use super::util::*;
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{files, DtError, DtResult, ErrorKind};
 
 type Obj = Map<String, Value>;
@@ -739,7 +739,7 @@ fn refused(e: &DtError) -> bool {
 }
 
 struct Runner<'a> {
-    bot: &'a DingBot,
+    bot: &'a DingTalkBot,
     state: State,
     path: PathBuf,
     checkpoint_arg: String,
@@ -1378,7 +1378,7 @@ impl Runner<'_> {
 /* 入口                                                                */
 /* ------------------------------------------------------------------ */
 
-async fn run_plan(bot: &DingBot, o: AitableBuildPlanOptions, verify_only: bool) -> ApiResult {
+async fn run_plan(bot: &DingTalkBot, o: AitableBuildPlanOptions, verify_only: bool) -> ApiResult {
     let cwd = bot.options().cwd.clone();
     let plan_path = match files::safe_input_path(&cwd, &o.plan) {
         Ok(p) => p,
@@ -1458,7 +1458,7 @@ async fn run_plan(bot: &DingBot, o: AitableBuildPlanOptions, verify_only: bool) 
     runner.run(&plan, verify_only).await
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 按依赖计划串行搭建 AI 表格，逐步独立回读断言并保存检查点（dws `aitable +build-plan`）。写操作。
     ///
     /// 新任务拒绝覆盖已有检查点；`resume=true` 时先只读核验已有步骤，再继续未执行步骤。

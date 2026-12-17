@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use super::table::{create_with_wait, parse_fields_json, validate_field_definitions};
 use super::util::*;
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::DtResult;
 
 /// `aitable_field_create` 的参数（组合命令）。
@@ -212,7 +212,7 @@ fn readback_pending(raw: &Value) -> bool {
 
 /// dws `readParityCreatedFields`：按 ID 每 10 个读回，必须恰好是这些 ID。
 async fn read_created(
-    bot: &DingBot,
+    bot: &DingTalkBot,
     base: &str,
     table: &str,
     ids: &[String],
@@ -309,7 +309,7 @@ fn field_group_write(r: ApiResult) -> ApiResult {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingBot {
+impl DingTalkBot {
     /// 批量获取字段详情（含类型相关完整配置）（dws `aitable +field-get` / `aitable field get` / `field list`）。
     ///
     /// `field_ids` 为空时返回全部字段；单次最多 10 个（服务端校验）。

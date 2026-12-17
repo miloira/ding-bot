@@ -5,13 +5,13 @@
 //! 原子命令及其废弃别名）。两边都有的命令合并成一个方法，按快捷命令的严格校验实现；
 //! 方法注释里标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{files, DtResult};
 use crate::products::oa::common::{
     as_int, cst, done, fail, parse_flex_millis, post_write, required, rerr, trim_list, verr,
@@ -890,7 +890,7 @@ fn attach_url(body: &mut Map<String, Value>, url: &str) {
     }
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// dws `enrichReportCreateWithDetailURL`：回执里没有 url 时按 reportId 查详情取 `result.url`。
     async fn report_enrich_url(&self, data: Value) -> Value {
         let Value::Object(mut body) = data else {
@@ -971,7 +971,7 @@ impl DingBot {
     /// → `report/get_send_report_list`。
     ///
     /// 不传创建时间时默认“今天 23:59:59（东八区）往前 20 天”；创建 / 修改时间窗都不能超过 20 天，
-    /// 修改时间必须成对提供。返回结构同 [`DingBot::report_inbox_list`]。
+    /// 修改时间必须成对提供。返回结构同 [`DingTalkBot::report_inbox_list`]。
     pub async fn report_outbox_list(&self, o: ReportOutboxListOptions) -> ApiResult {
         let (cursor, size) = (o.cursor.unwrap_or(0), o.size.unwrap_or(20));
         let tool = "get_send_report_list";
@@ -1280,7 +1280,7 @@ impl DingBot {
     /// 接收人必填。提交成功后若回执没有链接，按 reportId 查详情补 `url` / `dingtalkOpenUrl` /
     /// `dingtalkOpenMarkdownLink` / `dingtalkOpenLink`（查不到时写 `urlLookupError`）。
     /// 定时提交（`scheduled_send_time`）额外要求回执非空、success 为真且带 reportId，否则 `ok=false`
-    /// （请求已到达服务端，效果未知，可用 [`DingBot::report_scheduled_list`] 核对）。
+    /// （请求已到达服务端，效果未知，可用 [`DingTalkBot::report_scheduled_list`] 核对）。
     pub async fn report_entry_submit(&self, o: ReportSubmitOptions) -> ApiResult {
         let args = self.report_submit_args(&o);
         let scheduled = o

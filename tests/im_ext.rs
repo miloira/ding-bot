@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use ding_bot::dingtalk::{DtError, ToolFuture};
 use ding_bot::{
-    AppEventSend, BotOptions, ChatSearchOptions, ConsumeSpec, DingBot, EditMessageOptions,
+    AppEventSend, BotOptions, ChatSearchOptions, ConsumeSpec, DingTalkBot, EditMessageOptions,
     JoinAudit, RuleOptions, SendOptions, TextEmotion, ToolCaller,
 };
 use serde_json::{json, Value};
@@ -27,9 +27,9 @@ impl ToolCaller for Mock {
 
 const CID: &str = "cidAAAABBBBCCCCDDDD";
 
-fn bot(dry_run: bool, respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static) -> (DingBot, Calls) {
+fn bot(dry_run: bool, respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static) -> (DingTalkBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingBot::with_caller(
+    let b = DingTalkBot::with_caller(
         BotOptions { dry_run, ..Default::default() },
         Arc::new(Mock { calls: calls.clone(), respond: Box::new(respond) }),
     );

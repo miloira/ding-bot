@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 
 use super::common::*;
 use super::transfer::{self, DriveUpload};
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::parse_flex_millis;
@@ -460,7 +460,7 @@ fn depth_page(route: Route, v: &Value) -> (Vec<Value>, String, bool) {
 
 const DEPTH_MAX_ITEMS: usize = 2000;
 
-impl DingBot {
+impl DingTalkBot {
     async fn leaf_write(
         &self,
         label: &str,

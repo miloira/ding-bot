@@ -28,9 +28,9 @@ impl ToolCaller for Mock {
 fn bot_with(
     opts: BotOptions,
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingBot, Calls) {
+) -> (DingTalkBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingBot::with_caller(
+    let b = DingTalkBot::with_caller(
         opts,
         Arc::new(Mock {
             calls: calls.clone(),
@@ -42,7 +42,7 @@ fn bot_with(
 
 fn bot(
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingBot, Calls) {
+) -> (DingTalkBot, Calls) {
     bot_with(BotOptions::default(), respond)
 }
 

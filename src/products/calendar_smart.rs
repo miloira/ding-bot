@@ -10,11 +10,11 @@
 //! RFC3339（与 dws `time.Parse(time.RFC3339, ..)` 一致）。
 //!
 //! 列表类命令自动翻页（每页 100，最多 20 页），严格校验每页的 success / events / hasMore / nextCursor
-//! 与每个日程的 id 和起止时间；写操作走 [`DingBot::write`]（受 dry_run 控制），写后按 dws 做读回验证。
+//! 与每个日程的 id 和起止时间；写操作走 [`DingTalkBot::write`]（受 dry_run 控制），写后按 dws 做读回验证。
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::resolver::{resolve_user, Need};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::devdoc::rc::{self, Obj};
@@ -697,7 +697,7 @@ fn post_err(r: ApiResult, e: DtError) -> ApiResult {
     }
 }
 
-impl DingBot {
+impl DingTalkBot {
     async fn cal_detail(&self, event_id: &str) -> Result<Value, DtError> {
         self.caller()
             .call(P, "get_calendar_detail", json!({ "eventId": event_id }))
@@ -1515,13 +1515,13 @@ impl DingBot {
         self.cal_list_projected(s, e).await
     }
 
-    /// 列出我明天的日程（dws `calendar +tomorrow`）。返回同 [`DingBot::calendar_smart_today`]。
+    /// 列出我明天的日程（dws `calendar +tomorrow`）。返回同 [`DingTalkBot::calendar_smart_today`]。
     pub async fn calendar_smart_tomorrow(&self) -> ApiResult {
         let (s, e) = day_range(1);
         self.cal_list_projected(s, e).await
     }
 
-    /// 列出我本周（周一为周首）的日程（dws `calendar +week`）。返回同 [`DingBot::calendar_smart_today`]。
+    /// 列出我本周（周一为周首）的日程（dws `calendar +week`）。返回同 [`DingTalkBot::calendar_smart_today`]。
     pub async fn calendar_smart_week(&self) -> ApiResult {
         let today = midnight(now().date_naive());
         let offset = today.weekday().num_days_from_monday() as i64;

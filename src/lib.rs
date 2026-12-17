@@ -6,11 +6,11 @@
 //! 源码的原生 Rust 移植（见 [`dingtalk`]），运行时不需要 dws.exe 或 Node.js；登录态与 dws 共用。
 //!
 //! ```no_run
-//! use ding_bot::{guards, BotOptions, DingBot, ListenSpec};
+//! use ding_bot::{guards, BotOptions, DingTalkBot, ListenSpec};
 //! use regex::Regex;
 //!
 //! # async fn demo() -> anyhow::Result<()> {
-//! let bot = DingBot::new(BotOptions { dry_run: true, ..Default::default() });
+//! let bot = DingTalkBot::new(BotOptions { dry_run: true, ..Default::default() });
 //! bot.middleware(guards::direct_only());
 //! bot.middleware(guards::rate_limit(guards::RateLimit { cooldown_seconds: 30, max_per_hour: 40 }));
 //! bot.hear(Regex::new(r"^查(.+)").unwrap(), |msg| async move {
@@ -40,7 +40,7 @@ pub use api::{
 };
 pub use bot::ConsumedEvent;
 pub use bot::{
-    ApiResult, BotContent, BotEvent, BotOptions, BotTarget, DingBot, ListenSpec, ListenerHandle,
+    ApiResult, BotContent, BotEvent, BotOptions, BotTarget, DingTalkBot, ListenSpec, ListenerHandle,
     ListenerStatus, Next, Pattern, SendOptions, Target, UserInfo, WebhookContent, WebhookOptions,
     WriteMeta,
 };

@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::util::*;
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{files, DtError, DtResult};
 
 /// `aitable_field_wait_ai` 的参数。
@@ -147,7 +147,7 @@ pub(super) fn sha256_hex(s: &str) -> String {
 }
 
 /// dws `buildPlanIdentity`：绑定执行账号与组织（无 token 覆盖 / 网关覆盖时与 dws 计算一致）。
-pub(super) fn identity(bot: &DingBot) -> DtResult<String> {
+pub(super) fn identity(bot: &DingTalkBot) -> DtResult<String> {
     let u = bot.user();
     let corp = u
         .as_ref()
@@ -667,7 +667,7 @@ enum Outcome {
     Failed(Box<ApiResult>),
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 一次只读查询本轮 AI 固定目标的逐行状态，不重新触发 AI（dws `aitable field task-status`）。返回 MCP `data`。
     pub async fn aitable_field_task_status(
         &self,
@@ -891,7 +891,7 @@ fn terminal_failure_result(tool: &str, p: &Poll) -> ApiResult {
 
 /// dws `openAIWaitCheckpoint`。
 fn open_checkpoint(
-    bot: &DingBot,
+    bot: &DingTalkBot,
     o: &AitableFieldWaitAiOptions,
     base: &str,
     table: &str,

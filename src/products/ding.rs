@@ -4,13 +4,13 @@
 //! `internal/helpers/ding.go`（`ding message ...` 原子命令）。两边都有的命令合并成一个方法，
 //! 按快捷命令的严格校验实现；方法注释里标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{
     as_int, clean_list, done, fail, post_write, required, rerr, verr,
@@ -341,7 +341,7 @@ fn conversion_receipt(data: &Value, conversation_id: &str, message_id: &str) -> 
     Ok(Value::Object(env))
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 查询 DING 消息列表（dws `ding +list`，兼容 `ding message list`）→ `im/list_ding_messages`。
     ///
     /// 严格校验：`success=true`、`result.dingMessages` 数组、稳定且不重复的 openDingId、

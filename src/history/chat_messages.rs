@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use super::{failure, finish, ledger, page_delay, DownloadTo, PageLedger};
-use crate::bot::{ApiResult, DingBot, Target};
+use crate::bot::{ApiResult, DingTalkBot, Target};
 use crate::dingtalk::chat::{self, ResolvedTarget};
 use crate::dingtalk::chatmsg::{
     self, cursor_ms, ms_to_rfc3339, project_message, stable_message_id,
@@ -104,7 +104,7 @@ impl Range {
 }
 
 /// 群创建时间（`chat/get_conversation_info` 的 createAt）。
-async fn group_created_at(bot: &DingBot, gid: &str) -> DtResult<DateTime<Utc>> {
+async fn group_created_at(bot: &DingTalkBot, gid: &str) -> DtResult<DateTime<Utc>> {
     let data = bot
         .caller()
         .call(
@@ -145,7 +145,7 @@ fn now_cst() -> String {
     chat::cn_time(Utc::now())
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 读会话消息（群：`chat/list_conversation_message_v2`；单聊：`chat/list_individual_chat_message`）。
     /// 支持时间范围、升降序、自动翻页、条数上限、发送人过滤、reaction / 话题补查、资源下载。
     pub async fn get_messages(&self, to: &Target, o: GetMessagesOptions) -> ApiResult {

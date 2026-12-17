@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 
 use super::core::{self, Kind, Obj, ParsedUpdate, Receipt, UpdateTarget, SERVER};
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
@@ -36,7 +36,7 @@ pub struct WhiteboardUpdateOptions {
     pub expected_source_digest: Option<String>,
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// `--source` 字面量或 `@相对文件`。
     pub(crate) fn wb_source_text(&self, raw: &str) -> DtResult<String> {
         match raw.trim().strip_prefix('@') {

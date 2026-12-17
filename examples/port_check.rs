@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use ding_bot::{
     ApiResult, BotEvent, BotOptions, ChatListMineOptions, ChatSearchOptions, ConsumeSpec,
-    DingBot, GetMessagesOptions, Target,
+    DingTalkBot, GetMessagesOptions, Target,
 };
 
 fn show(name: &str, r: &ApiResult) {
@@ -23,7 +23,7 @@ fn show(name: &str, r: &ApiResult) {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let bot = DingBot::new(BotOptions::default());
+    let bot = DingTalkBot::new(BotOptions::default());
     bot.on(|ev| match ev {
         BotEvent::Listener(s) => println!("[listener] {} {} {}", s.kind, s.state, s.line.clone().unwrap_or_default()),
         BotEvent::Consumed(e) => println!("[consumed] {} {}", e.event_type, e.record),

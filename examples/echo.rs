@@ -5,11 +5,11 @@
 //! 默认会处理你自己发出的消息（`handle_self`），所以在钉钉里给“我自己”发一条消息就能测试；
 //! 程序自己发出的回复会被识别并跳过，不会自己回自己。按 Ctrl+C 退出。
 
-use ding_bot::{BotOptions, DingBot, ListenSpec};
+use ding_bot::{BotOptions, DingTalkBot, ListenSpec};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let bot = DingBot::new(BotOptions { handle_self: true, ..Default::default() });
+    let bot = DingTalkBot::new(BotOptions { handle_self: true, ..Default::default() });
 
     bot.fallback(|msg| async move {
         if msg.sender == "蓝鸽" {

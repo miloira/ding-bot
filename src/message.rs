@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, SendOptions, Target};
+use crate::bot::{ApiResult, DingTalkBot, SendOptions, Target};
 
 /// 事件类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -99,7 +99,7 @@ fn first_value(raw: &Value, keys: &[&str]) -> Option<Value> {
 
 /// 一条入站事件。处理链里以 `Arc<Message>` 传递，可变状态都用内部可变性。
 pub struct Message {
-    bot: DingBot,
+    bot: DingTalkBot,
     /// 原始事件 JSON。
     pub raw: Value,
     /// 监听类型：all-direct / all-group / at-me / sender / group。
@@ -137,7 +137,7 @@ impl std::fmt::Debug for Message {
 }
 
 impl Message {
-    pub fn new(bot: &DingBot, raw: Value, kind: &str) -> Message {
+    pub fn new(bot: &DingTalkBot, raw: Value, kind: &str) -> Message {
         let msg_type = MessageType::classify(&raw);
         let sender_id = first_str(
             &raw,
@@ -205,7 +205,7 @@ impl Message {
     }
 
     /// 所属的 bot。
-    pub fn bot(&self) -> &DingBot {
+    pub fn bot(&self) -> &DingTalkBot {
         &self.bot
     }
 

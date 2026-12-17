@@ -11,7 +11,7 @@
 use serde_json::{json, Map, Value};
 
 use super::common::{self, fail_at, need, parse_object_flag, HELPER};
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::verr;
 
@@ -198,7 +198,7 @@ fn form_field_error(mut r: ApiResult) -> ApiResult {
     r
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 更新表单字段必填、描述或条件显隐（dws `aitable +form-field-update` / `aitable form field update`）。
     ///
     /// 调 `aitable-helper/update_form_field` 一次（不重试）。独立读回核验通过时 `data` 为服务端 data

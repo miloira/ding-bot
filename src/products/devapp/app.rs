@@ -2,14 +2,14 @@
 //!
 //! 参数映射与 dws LeafSpec 一致：字符串去空白、空值不传；列表参数支持逗号 / 分号分隔或 JSON 数组；
 //! 列表类命令带 `cursor` / `pageSize`（默认 20）。结果原样透传（dws 的 CLI 展示归一化、
-//! pretty 注解与 nextSteps 提示不移植）。写操作走 [`DingBot::write`]（受 dry_run 控制）。
+//! pretty 注解与 nextSteps 提示不移植）。写操作走 [`DingTalkBot::write`]（受 dry_run 控制）。
 //!
 //! `dev app scope get / set` 远端工具名分别是 `get_dev_app_visible_scope` / `update_dev_app_visible_scope`
 //! （dws `devAppRemoteTool`）。
 use serde_json::{json, Value};
 
 use super::shortcuts::{apply_cursor, DevappCursor, Obj, P};
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{fail, verr};
 
@@ -221,7 +221,7 @@ fn first_name(resp: &Value) -> String {
     String::new()
 }
 
-impl DingBot {
+impl DingTalkBot {
     async fn da_read(&self, tool: &str, args: DtResult<Obj>) -> ApiResult {
         match args {
             Ok(a) => self.read(P, tool, Value::Object(a)).await,

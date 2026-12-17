@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use serde_json::{json, Map, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 
 const SERVER: &str = "doc-comment";
@@ -427,7 +427,7 @@ fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-impl DingBot {
+impl DingTalkBot {
     async fn comment_write(&self, label: &str, tool: &str, a: DtResult<Value>) -> ApiResult {
         let to = a
             .as_ref()

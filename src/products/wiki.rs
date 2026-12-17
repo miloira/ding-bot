@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::drive::common::{
     finish, first_string, members, members_exclusive, nested_string, obj, perm_page_size, proceed,
@@ -199,7 +199,7 @@ enum Scan {
     NotFound,
 }
 
-impl DingBot {
+impl DingTalkBot {
     async fn wiki_get(&self, product: &str, tool: &str, args: Value) -> FResult<Obj> {
         let d = self.caller().call(product, tool, args).await?;
         Ok(require_object(&d, &format!("{product}/{tool}"))?)
@@ -835,7 +835,7 @@ impl DingBot {
         .await
     }
 
-    /// 知识库内搜索（dws `wiki node search` → `doc/search_documents`，workspaceIds=[workspace]）。只读。
+    /// 知识库内搜索（dws `wiki node search` → `doc/search_documents`，`workspaceIds=[workspace]`）。只读。
     pub async fn wiki_node_search(&self, o: WikiNodeSearchOptions) -> ApiResult {
         if o.workspace.trim().is_empty() {
             return finish(

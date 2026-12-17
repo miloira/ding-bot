@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::app::split_list;
 use super::shortcuts::Obj;
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{fail, verr};
@@ -421,7 +421,7 @@ fn put_timeout_ook(a: &mut Obj, timeout: Option<i64>, ook: Option<bool>) -> DtRe
     Ok(())
 }
 
-impl DingBot {
+impl DingTalkBot {
     async fn mc_read(&self, tool: &str, args: DtResult<Obj>) -> ApiResult {
         match args {
             Ok(a) => self.read(P, tool, Value::Object(a)).await,

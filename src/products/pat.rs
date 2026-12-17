@@ -4,9 +4,9 @@
 //! `internal/pat/{browser_policy,chmod}.go`（`pat browser-policy`、`pat chmod`）。
 //! `internal/helpers/pat.go` 只是自动生成的空壳，没有命令。
 //!
-//! - [`DingBot::pat_browser_policy`]：`pat +browser-policy` 与 `pat browser-policy` 合并，按快捷命令实现
+//! - [`DingTalkBot::pat_browser_policy`]：`pat +browser-policy` 与 `pat browser-policy` 合并，按快捷命令实现
 //!   （dry_run 预览、写入后对同一策略项读回验证、结果不含 agentCode）。只写本地 `<config_dir>/pat_policy.json`。
-//! - [`DingBot::pat_chmod`]：`pat chmod`，含 batch plan → batch grant 及对旧服务端的兼容回退。
+//! - [`DingTalkBot::pat_chmod`]：`pat chmod`，含 batch plan → batch grant 及对旧服务端的兼容回退。
 //! - `pat +authorize` 在 dws 里是 unavailable 的路由占位（只返回“请使用 pat chmod”的校验错误），没有移植。
 //!
 //! 与 dws 的差异：dws 在调用 PAT 工具时会临时设置 `DINGTALK_DWS_AGENTCODE` / `DINGTALK_SESSION_ID` /
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -408,7 +408,7 @@ fn collect_codes(groups: &[String]) -> Vec<String> {
     out
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 配置 PAT 授权时是否允许打开本地浏览器（dws `pat +browser-policy` / `pat browser-policy`）。
     ///
     /// `agent_code` 为空写全局默认策略（scope=default），否则写该 Agent 的策略（scope=agent；必须是 1-64 位

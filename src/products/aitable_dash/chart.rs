@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::*;
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, verr};
 
@@ -224,7 +224,7 @@ fn contract_unavailable(msg: &str) -> DtError {
     DtError::api(msg).with_code("component_contract_unavailable")
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 获取所有图表类型的 widget config 示例（dws `aitable +chart-widgets-example` / `aitable chart widgets-example`）。
     ///
     /// 调用 `aitable/get_dashboard_widgets_example`（参数 `{}`），原样返回（JSONC 文本在 data 中）。

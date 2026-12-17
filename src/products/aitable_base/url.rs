@@ -2,7 +2,7 @@
 use serde_json::{json, Map, Value};
 
 use super::util::*;
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{DtError, DtResult};
 
 /// 多值查询参数（Go `url.Values`，保持插入顺序）。
@@ -437,7 +437,7 @@ fn verification_failed(tool: &str, t: &Value) -> DtError {
 }
 
 /// dws `verifyURLTarget`。
-async fn verify_target(bot: &DingBot, t: &Value) -> DtResult<Value> {
+async fn verify_target(bot: &DingTalkBot, t: &Value) -> DtResult<Value> {
     let kind = sv(t, &["kind"]);
     let g = |k: &str| sv(t, &[k]);
     let mut params = json!({"baseId": g("baseId")});
@@ -581,7 +581,7 @@ async fn verify_target(bot: &DingBot, t: &Value) -> DtResult<Value> {
     Ok(json!({"tool": tool_name, "entityType": entity, "id": id, "status": "verified"}))
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 解析 AI 表格表 / 视图 / 记录 / 字段 / 表单 / App Page / Application / 流程 URL（dws `aitable +url-resolve`）。
     ///
     /// 默认只做严格本地解析；`verify=true` 时调用对应只读接口确认最深层目标及所属关系

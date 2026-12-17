@@ -9,7 +9,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, ListenerHandle};
+use crate::bot::{ApiResult, DingTalkBot, ListenerHandle};
 use crate::dingtalk::event::{self, EventClient, ListenPlan, RuleOptions};
 use crate::dingtalk::registry::DEFINITIONS;
 use crate::dingtalk::resolver::{self, Need};
@@ -19,7 +19,7 @@ use crate::guards::StrList;
 /// `consume` 参数（dws `event consume [event_key...]`）。
 #[derive(Debug, Clone)]
 pub struct ConsumeSpec {
-    /// 一个或多个 EventKey（见 [`DingBot::event_list`]）；不在内置目录里的按应用事件订阅
+    /// 一个或多个 EventKey（见 [`DingTalkBot::event_list`]）；不在内置目录里的按应用事件订阅
     pub event_keys: Vec<String>,
     /// 规则参数：user_id / open_dingtalk_id / group_id / role_types / calendar_ids / change_types /
     /// resource_type / resource_id，按事件类型使用（与 dws 的同名参数一致）
@@ -119,7 +119,7 @@ fn flatten_fields(key: &str) -> Value {
     json!(base.iter().chain(extra.iter()).collect::<Vec<_>>())
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// `ConsumeSpec` → 订阅计划（dws `BuildRuleParam` + `BuildFilter`）。
     pub(crate) async fn consume_plan(&self, kind: &str, spec: &ConsumeSpec) -> DtResult<ListenPlan> {
         let mut keys: Vec<String> = Vec::new();

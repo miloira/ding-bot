@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 use super::basic::column_letter;
 use super::builders::{self as b, Obj};
 use super::{opt, put_file, req, verr, P};
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::{done, fail};
 
@@ -983,7 +983,7 @@ fn add_created_ids(create: &Value, node: &str, sheet: &str) -> Value {
     Value::Object(env)
 }
 
-impl DingBot {
+impl DingTalkBot {
     async fn sheet_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }

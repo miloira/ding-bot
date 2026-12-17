@@ -4,13 +4,13 @@
 //! 与 `internal/shortcut/todo/{todo,lifecycle,common}.go`（快捷命令 `todo +xxx`，带严格响应校验与写后读回）。
 //! 每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{chatmsg, files, DtError, DtResult};
 use crate::guards::StrList;
 
@@ -837,7 +837,7 @@ fn update_field_matches(key: &str, actual: Option<&Value>, expected: &Value) -> 
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingBot {
+impl DingTalkBot {
     async fn todo_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(PRODUCT, tool, args).await
     }
@@ -2380,7 +2380,7 @@ pub struct TodoRelatedOptions {
     pub status: Option<String>,
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// dws `shortcutListAllTodoCards`：每页 20 条翻到 hasMore=false，最多 40 页；返回原始卡片。
     async fn smart_list_cards(&self, base: Map<String, Value>) -> DtResult<Vec<Map<String, Value>>> {
         let mut all = Vec::new();

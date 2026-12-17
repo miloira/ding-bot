@@ -6,7 +6,7 @@ use super::ai_wait::{
     go_json, read_task_file, restore, sha256_hex, terminal_failure, AiWaitCheckpoint, Metrics,
 };
 use super::util::*;
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::files;
 
 /// `aitable_task_report` 的参数（文件路径都相对工作目录）。
@@ -258,7 +258,7 @@ fn load_report(
     Ok(report)
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 离线汇总 build-plan / AI 等待检查点的调用、等待和客户端模型统计（dws `aitable +task-report`）。
     ///
     /// 不调用 MCP。给了 `baseline` 时输出 `comparison`：只有同输入、身份、模型与环境且两次都 verified、

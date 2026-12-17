@@ -2,7 +2,7 @@
 use serde_json::{json, Map, Value};
 
 use super::*;
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -461,7 +461,7 @@ fn project_complete_comments(data: &Value) -> DtResult<Vec<Value>> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingBot {
+impl DingTalkBot {
     /// dws `docresolver.Resolve`：`node` 直接作为目标；`query` 跨页搜索后唯一解析（精确标题优先）。
     pub(super) async fn doc_resolve_target(&self, node: &str, query: &str) -> R<Value> {
         let (node, query) = (node.trim(), query.trim());

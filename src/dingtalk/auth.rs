@@ -2,7 +2,7 @@
 //!
 //! 移植自 dws `internal/auth`（token.go、token_read.go、profiles.go、filelock.go、oauth_helpers.go、
 //! oauth_provider.go）。存储格式与 dws 完全一致：
-//! - 密文 token：见 [`keychain`](super::keychain)，槽位 `auth-token`、`auth-token:<corpId>`、`auth-token:id:<hash>`
+//! - 密文 token：见 [`keychain`]，槽位 `auth-token`、`auth-token:<corpId>`、`auth-token:id:<hash>`
 //! - `<configDir>/profiles.json`：profile 注册表
 //! - `<configDir>/token.json`：发布标记 `{updated_at, manual_token?, revision}`
 //! - `<configDir>/.data.lock`：跨进程锁（与 dws 互斥）

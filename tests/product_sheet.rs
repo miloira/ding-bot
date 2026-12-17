@@ -35,9 +35,9 @@ fn cwd(tag: &str) -> std::path::PathBuf {
 fn bot_opts(
     opts: BotOptions,
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingBot, Calls) {
+) -> (DingTalkBot, Calls) {
     let calls: Calls = Default::default();
-    let b = DingBot::with_caller(
+    let b = DingTalkBot::with_caller(
         opts,
         Arc::new(Mock {
             calls: calls.clone(),
@@ -49,11 +49,11 @@ fn bot_opts(
 
 fn bot(
     respond: impl Fn(&str, &Value) -> Result<Value, DtError> + Send + Sync + 'static,
-) -> (DingBot, Calls) {
+) -> (DingTalkBot, Calls) {
     bot_opts(BotOptions::default(), respond)
 }
 
-fn ok_bot() -> (DingBot, Calls) {
+fn ok_bot() -> (DingTalkBot, Calls) {
     bot(|_, _| Ok(json!({ "success": true })))
 }
 

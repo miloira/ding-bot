@@ -8,12 +8,12 @@
 //! `relation list-my-followings`、`label list`、`label list-members`、`dept list-children`、`dept list-members`、
 //! `user profile fields`、`user profile get`）由对应的快捷命令方法覆盖，见各方法注释。
 //!
-//! 读操作走 [`DingBot::read`]；写操作走 [`DingBot::write`]（受 dry_run 控制、写日志）。
+//! 读操作走 [`DingTalkBot::read`]；写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）。
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingBot, WriteMeta};
+use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::guards::StrList;
 
@@ -948,7 +948,7 @@ fn date_ms(s: &str, param: &str) -> DtResult<i64> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingBot {
+impl DingTalkBot {
     async fn contact_strict(
         &self,
         product: &str,
@@ -2074,7 +2074,7 @@ fn smart_whoami(data: &Value) -> DtResult<Value> {
     Ok(Value::Object(out))
 }
 
-impl DingBot {
+impl DingTalkBot {
     /// 一次严格读：调用 + 业务校验，返回 data 或错误（smart 命令串联多步时用）。
     async fn contact_step<T>(&self, tool: &str, args: Value, f: impl FnOnce(&Value) -> DtResult<T>) -> DtResult<T> {
         let r = self.read(P, tool, args).await;

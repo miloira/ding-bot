@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use ding_bot::dingtalk::{DtError, ToolFuture};
 use ding_bot::guards::{self, RateLimit};
-use ding_bot::{BotEvent, BotOptions, DingBot, SendOptions, Target, ToolCaller};
+use ding_bot::{BotEvent, BotOptions, DingTalkBot, SendOptions, Target, ToolCaller};
 use regex::Regex;
 use serde_json::{json, Value};
 
@@ -67,7 +67,7 @@ fn opts(dry_run: bool) -> BotOptions {
     }
 }
 
-fn attach(bot: &DingBot) -> Logs {
+fn attach(bot: &DingTalkBot) -> Logs {
     bot.set_self_open_id(Some(SELF.into()));
     let logs: Logs = Default::default();
     let l = logs.clone();
@@ -80,15 +80,15 @@ fn attach(bot: &DingBot) -> Logs {
 }
 
 /// dry_run 模式的 bot：调用任何工具都 panic。
-fn dry_bot() -> (DingBot, Logs) {
+fn dry_bot() -> (DingTalkBot, Logs) {
     let (caller, _) = mock(|_, t, _| panic!("dry_run 不应调用工具 {t}"));
-    let bot = DingBot::with_caller(opts(true), caller);
+    let bot = DingTalkBot::with_caller(opts(true), caller);
     let logs = attach(&bot);
     (bot, logs)
 }
 
 /// 真实执行模式，假 caller 记录参数；`list_messages_by_ids` 返回一条源消息。
-fn recording_bot() -> (DingBot, Calls) {
+fn recording_bot() -> (DingTalkBot, Calls) {
     let (caller, calls) = mock(|_, tool, args| {
         if tool == "list_messages_by_ids" {
             let id = args["openMsgIds"][0].as_str().unwrap().to_string();
@@ -98,7 +98,7 @@ fn recording_bot() -> (DingBot, Calls) {
         }
         Ok(json!({ "success": true }))
     });
-    let bot = DingBot::with_caller(opts(false), caller);
+    let bot = DingTalkBot::with_caller(opts(false), caller);
     attach(&bot);
     (bot, calls)
 }
@@ -157,7 +157,7 @@ async fn direct_reply_targets_sender_group_reply_targets_conversation() {
 #[tokio::test]
 async fn self_direct_message_reply_goes_to_conversation_not_self() {
     let (caller, calls) = mock(|_, _, _| Ok(json!({})));
-    let bot = DingBot::with_caller(
+    let bot = DingTalkBot::with_caller(
         BotOptions {
             handle_self: true,
             ..opts(false)
@@ -446,7 +446,7 @@ async fn name_targets_are_resolved_before_sending() {
         ], "hasMore": false })),
         _ => Ok(json!({})),
     });
-    let bot = DingBot::with_caller(opts(false), caller);
+    let bot = DingTalkBot::with_caller(opts(false), caller);
     bot.on(|_| {});
     assert!(
         bot.send_to_name("李四", "hi", SendOptions::default())
@@ -471,7 +471,7 @@ async fn ambiguous_name_fails_without_sending() {
             json!({ "result": [{ "userId": "u1", "openDingTalkId": "D1", "name": "王五" }, { "userId": "u2", "openDingTalkId": "D2", "name": "王五" }] }),
         )
     });
-    let bot = DingBot::with_caller(opts(false), caller);
+    let bot = DingTalkBot::with_caller(opts(false), caller);
     bot.on(|_| {});
     let r = bot.send_to_name("王五", "hi", SendOptions::default()).await;
     assert!(!r.ok);
@@ -486,7 +486,7 @@ async fn repeated_request_is_treated_as_already_sent() {
             "send_personal_message: Request is repeated",
         ))
     });
-    let bot = DingBot::with_caller(opts(false), caller);
+    let bot = DingTalkBot::with_caller(opts(false), caller);
     bot.on(|_| {});
     let r = bot
         .send_text(&Target::Group("cidG".into()), "x", SendOptions::default())
@@ -498,7 +498,7 @@ async fn repeated_request_is_treated_as_already_sent() {
 async fn api_error_marks_failure() {
     let (caller, _) =
         mock(|_, _, _| Err(DtError::business("no permission").with_code("NO_PERMISSION")));
-    let bot = DingBot::with_caller(opts(false), caller);
+    let bot = DingTalkBot::with_caller(opts(false), caller);
     let errors: Arc<Mutex<Vec<String>>> = Default::default();
     let e = errors.clone();
     bot.on(move |ev| {
@@ -518,7 +518,7 @@ async fn api_error_marks_failure() {
 #[tokio::test]
 async fn log_content_false_redacts_text_and_reply() {
     let (caller, _) = mock(|_, _, _| Ok(json!({})));
-    let bot = DingBot::with_caller(
+    let bot = DingTalkBot::with_caller(
         BotOptions {
             log_content: false,
             ..opts(true)
@@ -554,14 +554,14 @@ async fn handler_panic_does_not_propagate() {
 #[tokio::test]
 async fn start_without_login_state_is_refused() {
     let (caller, _) = mock(|_, _, _| Ok(json!({})));
-    let bot = DingBot::with_caller(opts(true), caller);
+    let bot = DingTalkBot::with_caller(opts(true), caller);
     assert!(bot.start().await.is_err());
 }
 
 #[tokio::test]
 async fn own_reply_coming_back_is_skipped_as_echo() {
     let (caller, calls) = mock(|_, _, _| Ok(json!({})));
-    let bot = DingBot::with_caller(
+    let bot = DingTalkBot::with_caller(
         BotOptions {
             handle_self: true,
             ..opts(false)

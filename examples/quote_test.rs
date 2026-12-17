@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use ding_bot::{BotEvent, BotOptions, DingBot, GetMessagesOptions, SendOptions, Target};
+use ding_bot::{BotEvent, BotOptions, DingTalkBot, GetMessagesOptions, SendOptions, Target};
 use serde_json::Value;
 
 fn show(title: &str, r: &ding_bot::ApiResult) {
@@ -40,7 +40,7 @@ fn find_str(v: &Value, key: &str) -> Option<String> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let bot = DingBot::new(BotOptions {
+    let bot = DingTalkBot::new(BotOptions {
         log_dir: Some("logs".into()),
         ..Default::default()
     });

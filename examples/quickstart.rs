@@ -7,7 +7,7 @@
 //! 注意：不要和 ding-bot 主程序同时跑（共用 .bot.lock），两个实例会对同一条消息各回一次。
 
 use ding_bot::guards::{self, RateLimit};
-use ding_bot::{BotEvent, BotOptions, DingBot, ListenSpec};
+use ding_bot::{BotEvent, BotOptions, DingTalkBot, ListenSpec};
 use regex::Regex;
 use serde_json::Value;
 
@@ -22,7 +22,7 @@ fn s(v: &Value) -> String {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let bot = DingBot::new(BotOptions {
+    let bot = DingTalkBot::new(BotOptions {
         dry_run: std::env::args().any(|a| a == "--dry-run"),
         ai_tag: false,
         log_dir: Some("logs".into()),

@@ -10,7 +10,7 @@ use super::view_filter::{
     annotate_view_update_error, filtered_view_update, normalize_view_config,
     normalize_view_config_block,
 };
-use crate::bot::{ApiResult, DingBot};
+use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{post_write, rerr, verr};
 
@@ -119,7 +119,7 @@ pub struct AitableViewUpdateAggregateOptions {
     pub action: Option<String>,
     /// 清除这些字段的聚合（写 null）
     pub clear_field_ids: Vec<String>,
-    /// map[fieldId]→action 的 JSON 对象；与上面的字段同时设置同一键时，上面的字段优先
+    /// `map[fieldId]→action` 的 JSON 对象；与上面的字段同时设置同一键时，上面的字段优先
     pub json: Option<String>,
 }
 
@@ -136,7 +136,7 @@ pub struct AitableViewUpdateFieldWidthsOptions {
     pub field_id: Option<String>,
     /// 单字段写入：列宽
     pub width: Option<i64>,
-    /// map[fieldId]→width 的 JSON 对象；与上面的字段同时设置同一键时，上面的字段优先
+    /// `map[fieldId]→width` 的 JSON 对象；与上面的字段同时设置同一键时，上面的字段优先
     pub json: Option<String>,
 }
 
@@ -220,7 +220,7 @@ fn view_get_project(data: &Value) -> DtResult<Vec<Value>> {
 
 /// dws `getViewRaw`：get_views 过滤单个 viewId，返回 (视图, viewType)。
 async fn get_view_raw(
-    bot: &DingBot,
+    bot: &DingTalkBot,
     base_id: &str,
     table_id: &str,
     view_id: &str,
@@ -320,7 +320,7 @@ fn put_bool(out: &mut Map<String, Value>, key: &str, v: Option<bool>) {
     }
 }
 
-impl DingBot {
+impl DingTalkBot {
     /* ---------------- 内部：按属性读写 ---------------- */
 
     #[allow(clippy::too_many_arguments)]
@@ -802,7 +802,7 @@ impl DingBot {
         .await
     }
 
-    /// 更新字段聚合统计（dws `aitable view update aggregate`，仅 Grid）：值为 map[fieldId]→action，null 清除。
+    /// 更新字段聚合统计（dws `aitable view update aggregate`，仅 Grid）：值为 `map[fieldId]→action`，null 清除。
     pub async fn aitable_view_update_aggregate(
         &self,
         o: AitableViewUpdateAggregateOptions,
@@ -835,7 +835,7 @@ impl DingBot {
         .await
     }
 
-    /// 更新 Grid 列宽（dws `aitable view update field-widths`，仅 Grid）：值为 map[fieldId]→width。
+    /// 更新 Grid 列宽（dws `aitable view update field-widths`，仅 Grid）：值为 `map[fieldId]→width`。
     pub async fn aitable_view_update_field_widths(
         &self,
         o: AitableViewUpdateFieldWidthsOptions,
