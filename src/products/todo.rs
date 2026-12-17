@@ -6,6 +6,8 @@
 //!
 //! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
+use std::collections::HashSet;
+
 use serde_json::{json, Map, Value};
 
 use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
@@ -2229,4 +2231,436 @@ fn list_task_args(o: &TodoTaskListOptions) -> DtResult<Map<String, Value>> {
         );
     }
     Ok(a)
+}
+
+/* ------------------------------------------------------------------ */
+/* smart 组合命令（dws internal/shortcut/smart/{assign,assign_multi,     */
+/* remind,todo_done,created_todos,related_tasks,due_today,overdue,       */
+/* todo_shared}.go）                                                     */
+/* ------------------------------------------------------------------ */
+
+fn smart_err(reason: &str, msg: &str) -> DtError {
+    resp_err("todo/get_user_todos_in_current_org", reason, msg)
+}
+
+/// dws `shortcutTodoCardsStrict`：在 result/data 包装里找 `todoCards` + 布尔 `hasMore`，每项要有稳定 taskId。
+fn smart_cards(data: &Value) -> DtResult<(Vec<Map<String, Value>>, bool)> {
+    let Some(mut c) = data.as_object().filter(|m| !m.is_empty()) else {
+        return Err(smart_err("empty_tool_response", "服务返回空响应"));
+    };
+    if let Some(s) = c.get("success") {
+        if s.as_bool() != Some(true) {
+            return Err(smart_err("remote_failure", "响应 success 不是明确的 true"));
+        }
+    }
+    for _ in 0..5 {
+        if let Some(raw) = c.get("todoCards") {
+            let Some(items) = raw.as_array() else {
+                return Err(smart_err("malformed_collection", "todoCards 不是数组"));
+            };
+            let Some(more) = c.get("hasMore").and_then(Value::as_bool) else {
+                return Err(smart_err("malformed_has_more", "响应缺少布尔 hasMore"));
+            };
+            let mut out = Vec::with_capacity(items.len());
+            for (i, it) in items.iter().enumerate() {
+                let Some(m) = it.as_object() else {
+                    return Err(smart_err("malformed_item", &format!("todoCards 第 {i} 项不是对象")));
+                };
+                if smart_task_id(m).is_empty() {
+                    return Err(smart_err("missing_stable_id", &format!("todoCards 第 {i} 项缺少稳定 taskId")));
+                }
+                out.push(m.clone());
+            }
+            return Ok((out, more));
+        }
+        let Some(raw) = c.get("result").or_else(|| c.get("data")) else {
+            return Err(smart_err("missing_collection", "响应缺少 todoCards 容器"));
+        };
+        let Some(child) = raw.as_object() else {
+            return Err(smart_err("malformed_wrapper", "result/data 包装层不是对象"));
+        };
+        c = child;
+    }
+    Err(smart_err("missing_collection", "响应包装过深或缺少 todoCards"))
+}
+
+/// dws `shortcutRelatedTaskID`：taskId / todoId / id，字符串或非 0 数字。
+fn smart_task_id(m: &Map<String, Value>) -> String {
+    for k in ["taskId", "todoId", "id"] {
+        match m.get(k) {
+            Some(Value::String(s)) if !s.trim().is_empty() => return s.trim().to_string(),
+            Some(Value::Number(n)) if n.as_f64() != Some(0.0) => {
+                return n.as_i64().map(|i| i.to_string()).unwrap_or_else(|| format!("{:.0}", n.as_f64().unwrap_or(0.0)))
+            }
+            _ => {}
+        }
+    }
+    String::new()
+}
+
+/// dws `shortcutOverdueDueTime`：dueTime / planFinishDate / gmtDue 里第一个正整数毫秒。
+fn smart_due(m: &Map<String, Value>) -> Option<i64> {
+    ["dueTime", "planFinishDate", "gmtDue"].iter().find_map(|k| match m.get(*k)? {
+        Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)).filter(|v| *v > 0),
+        Value::String(s) => s.trim().parse::<i64>().ok().filter(|v| *v > 0),
+        _ => None,
+    })
+}
+
+/// dws `shortcutOverdueIsDone`。
+fn smart_is_done(m: &Map<String, Value>) -> bool {
+    let truthy = |v: Option<&Value>| match v {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => s.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    };
+    if truthy(m.get("isDone")) || m.get("done") == Some(&Value::Bool(true)) {
+        return true;
+    }
+    ["finalStatusStage", "statusStage", "status"].iter().any(|k| {
+        m.get(*k)
+            .and_then(Value::as_str)
+            .is_some_and(|s| matches!(s.trim().to_uppercase().as_str(), "DONE" | "FINISHED" | "COMPLETED" | "COMPLETE"))
+    })
+}
+
+fn smart_str(m: &Map<String, Value>, keys: &[&str]) -> String {
+    keys.iter()
+        .filter_map(|k| m.get(*k).and_then(Value::as_str))
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// dws `shortcutRelatedProject`：`{taskId, title, status, priority, creator, planFinishDate}`。
+fn smart_project(m: &Map<String, Value>) -> Value {
+    let mut o = Map::new();
+    o.insert("taskId".into(), json!(smart_task_id(m)));
+    for (k, keys) in [
+        ("title", &["subject", "title", "name"][..]),
+        ("status", &["todoStatus", "status", "finalStatusStage", "statusStage"]),
+        ("creator", &["creatorName", "creator", "creatorId"]),
+    ] {
+        let v = smart_str(m, keys);
+        if !v.is_empty() {
+            o.insert(k.into(), json!(v));
+        }
+    }
+    if let Some(p) = m.get("priority") {
+        o.insert("priority".into(), p.clone());
+    }
+    if let Some(d) = smart_due(m) {
+        o.insert("planFinishDate".into(), json!(d));
+    }
+    Value::Object(o)
+}
+
+/// dws `parseRelatedRoleTypes`：逗号分隔，只允许 creator / executor / participant；结果为空时用默认值。
+fn smart_roles(v: Option<&str>, default: &[&str]) -> DtResult<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for p in v.unwrap_or_default().split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if !["creator", "executor", "participant"].contains(&p) {
+            return Err(DtError::validation(format!("非法的 role-type {p:?}，合法取值：creator, executor, participant")));
+        }
+        out.push(p.to_string());
+    }
+    if out.is_empty() {
+        out = default.iter().map(|s| s.to_string()).collect();
+    }
+    Ok(out)
+}
+
+/// `todo_related_tasks` 选项（dws `todo +get-related-tasks`）。
+#[derive(Debug, Clone, Default)]
+pub struct TodoRelatedOptions {
+    /// 逗号分隔的角色：creator / executor / participant，省略 = 三者
+    pub role_types: Option<String>,
+    /// 透传 todoStatus 过滤
+    pub status: Option<String>,
+}
+
+impl DingTalkBot {
+    /// dws `shortcutListAllTodoCards`：每页 20 条翻到 hasMore=false，最多 40 页；返回原始卡片。
+    async fn smart_list_cards(&self, base: Map<String, Value>) -> DtResult<Vec<Map<String, Value>>> {
+        let mut all = Vec::new();
+        for page in 1..=MAX_PAGES {
+            let mut p = base.clone();
+            p.insert("pageNum".into(), json!(page.to_string()));
+            p.insert("pageSize".into(), json!(PAGE_SIZE.to_string()));
+            let data = self.todo_call("get_user_todos_in_current_org", Value::Object(p)).await?;
+            let (cards, more) = smart_cards(&data)?;
+            all.extend(cards);
+            if !more {
+                return Ok(all);
+            }
+        }
+        Err(smart_err(
+            "pagination_limit_reached",
+            &format!("连续 {MAX_PAGES} 页仍返回 hasMore=true，拒绝把不完整列表当作完整结果"),
+        ))
+    }
+
+    fn smart_roles_base(roles: &[String]) -> Map<String, Value> {
+        let mut m = Map::new();
+        m.insert("roleTypes".into(), json!(roles));
+        m
+    }
+
+    /// 按姓名唯一解析成 userId（dws `targetresolver.ResolveUser` + IdentityUserID）。
+    async fn smart_user_id(&self, name: &str) -> DtResult<(String, String)> {
+        let u = crate::dingtalk::resolver::resolve_user(self.caller(), name, crate::dingtalk::resolver::Need::UserId).await?;
+        Ok((u.user_id, u.name))
+    }
+
+    /// 按姓名给某人创建并指派一条待办（dws `todo +assign`）。`due` 是 RFC3339，可省略。写入后读回核对标题。写操作。
+    pub async fn todo_assign(&self, to: &str, task: &str, due: Option<&str>) -> ApiResult {
+        let tool = "create_personal_todo";
+        let (name, task) = (to.trim(), task.trim());
+        if name.is_empty() || task.is_empty() {
+            return fail_at(tool, DtError::validation("--to 和 --task 不能为空"));
+        }
+        if let Some(d) = due {
+            if let Err(e) = parse_rfc3339_millis("due", d) {
+                return fail_at(tool, e);
+            }
+        }
+        let uid = match self.smart_user_id(name).await {
+            Ok((u, _)) => u,
+            Err(e) => return fail_at(tool, e),
+        };
+        let mut r = self
+            .todo_create(TodoWriteOptions { title: Some(task.into()), executors: vec![uid.clone()], due: due.map(str::to_string), priority: None })
+            .await;
+        if r.ok && !r.dry_run {
+            let id = r.data.as_ref().map(|d| d["taskId"].clone()).unwrap_or(Value::Null);
+            r.data = Some(json!({ "taskId": id, "subject": task, "executorId": uid, "verified": true }));
+        }
+        r
+    }
+
+    /// 把一条待办按姓名一次指派给多个人（dws `todo +assign-multi`）。
+    /// 任何一个姓名无法唯一解析都会汇总报错，**不创建**任何待办。写操作。
+    pub async fn todo_assign_multi(&self, to: impl StrList, task: &str) -> ApiResult {
+        let tool = "create_personal_todo";
+        let task = task.trim();
+        if task.is_empty() {
+            return fail_at(tool, DtError::validation("--task 不能为空（待办标题）"));
+        }
+        let names: Vec<String> = to
+            .into_vec()
+            .iter()
+            .flat_map(|s| s.split(',').map(|x| x.trim().to_string()).collect::<Vec<_>>())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if names.is_empty() {
+            return fail_at(tool, DtError::validation("--to 不能为空，请至少提供一个执行人姓名"));
+        }
+        let (mut ids, mut labels, mut failures) = (Vec::new(), Vec::new(), Vec::new());
+        for n in &names {
+            match self.smart_user_id(n).await {
+                Ok((u, display)) => {
+                    labels.push(format!("{}({u})", if display.is_empty() { n } else { &display }));
+                    ids.push(u);
+                }
+                Err(e) => failures.push(format!("{n}: {}", e.message)),
+            }
+        }
+        if !failures.is_empty() {
+            return fail_at(
+                tool,
+                DtError::validation(format!("以下执行人姓名无法唯一解析，已中止、未创建任何待办：\n{}", failures.join("\n"))),
+            );
+        }
+        let mut r = self
+            .todo_create(TodoWriteOptions { title: Some(task.into()), executors: ids.clone(), due: None, priority: None })
+            .await;
+        if r.ok && !r.dry_run {
+            let id = r.data.as_ref().map(|d| d["taskId"].clone()).unwrap_or(Value::Null);
+            r.data = Some(json!({ "taskId": id, "subject": task, "executors": labels, "count": ids.len(), "verified": true }));
+        }
+        r
+    }
+
+    /// 给自己建一条待办（dws `todo +remind`）。`at` 是 RFC3339 截止时间，写入 dueTime，**不是**提醒规则。写操作。
+    pub async fn todo_remind(&self, task: &str, at: Option<&str>) -> ApiResult {
+        let tool = "create_personal_todo";
+        let task = task.trim();
+        if task.is_empty() {
+            return fail_at(tool, DtError::validation("--task 不能为空"));
+        }
+        if let Some(a) = at {
+            if let Err(e) = parse_rfc3339_millis("at", a) {
+                return fail_at(tool, e);
+            }
+        }
+        let uid = match self.user().and_then(|u| u.user_id) {
+            Some(u) => u,
+            None => match self.caller().call("contact", "get_current_user_profile", json!({})).await {
+                Ok(p) => crate::dingtalk::profile_from_response(&p, "").0,
+                Err(e) => return fail_at(tool, e),
+            },
+        };
+        if uid.is_empty() {
+            return fail_at(tool, DtError::validation("无法解析当前登录用户的 userId，无法给自己创建待办"));
+        }
+        let mut r = self
+            .todo_create(TodoWriteOptions { title: Some(task.into()), executors: vec![uid], due: at.map(str::to_string), priority: None })
+            .await;
+        if r.ok && !r.dry_run {
+            let id = r.data.as_ref().map(|d| d["taskId"].clone()).unwrap_or(Value::Null);
+            r.data = Some(json!({ "taskId": id, "subject": task, "verified": true }));
+        }
+        r
+    }
+
+    /// 按标题关键词把我（执行人）的某条待办标记完成（dws `todo +todo-done`）。
+    /// 没有命中或命中多条都报错并列出候选；唯一命中时完成并读回核对。写操作。
+    pub async fn todo_done_by_title(&self, keyword: &str) -> ApiResult {
+        let tool = "update_todo_done_status";
+        let kw = keyword.trim();
+        if kw.is_empty() {
+            return fail_at(tool, DtError::validation("请提供待办标题关键词"));
+        }
+        let cards = match self.smart_list_cards(Self::smart_roles_base(&["executor".into()])).await {
+            Ok(c) => c,
+            Err(e) => return fail_at(tool, e),
+        };
+        let low = kw.to_lowercase();
+        let hits: Vec<(String, String)> = cards
+            .iter()
+            .filter_map(|m| {
+                let s = m.get("subject").and_then(Value::as_str).unwrap_or_default();
+                let id = smart_task_id(m);
+                (!s.is_empty() && !id.is_empty() && s.to_lowercase().contains(&low)).then(|| (id, s.to_string()))
+            })
+            .collect();
+        let (id, subject) = match hits.as_slice() {
+            [] => return fail_at(tool, DtError::validation(format!("没找到匹配待办：标题里没有 {kw:?} 的待办"))),
+            [one] => one.clone(),
+            _ => {
+                let l: Vec<String> = hits.iter().map(|(i, s)| format!("{s}(taskId={i})")).collect();
+                return fail_at(
+                    tool,
+                    DtError::validation(format!("{kw:?} 匹配到 {} 条待办，请用更精确的关键词，或用 todo_complete(taskId)：{}", hits.len(), l.join("；"))),
+                );
+            }
+        };
+        let mut r = self.todo_complete(&id).await;
+        if r.ok && !r.dry_run {
+            r.data = Some(json!({ "taskId": id, "subject": subject, "verified": true }));
+        }
+        r
+    }
+
+    /// 我创建的待办（dws `todo +created-todos`）。返回 `{created: [{subject, taskId, dueTime}]}`。只读。
+    pub async fn todo_created(&self) -> ApiResult {
+        let tool = "get_user_todos_in_current_org";
+        match self.smart_list_cards(Self::smart_roles_base(&["creator".into()])).await {
+            Ok(cards) => {
+                let created: Vec<Value> = cards
+                    .iter()
+                    .map(|m| {
+                        let mut o = json!({ "subject": m.get("subject").and_then(Value::as_str).unwrap_or_default(), "taskId": smart_task_id(m) });
+                        if let Some(d) = smart_due(m) {
+                            o["dueTime"] = json!(d);
+                        }
+                        o
+                    })
+                    .collect();
+                ok_at(tool, json!({ "created": created }))
+            }
+            Err(e) => fail_at(tool, e),
+        }
+    }
+
+    /// 与我相关的全部待办：创建人 / 执行人 / 参与人的并集，按 taskId 去重（dws `todo +get-related-tasks`）。只读。
+    pub async fn todo_related_tasks(&self, o: TodoRelatedOptions) -> ApiResult {
+        let tool = "get_user_todos_in_current_org";
+        let r = async {
+            let roles = smart_roles(o.role_types.as_deref(), &["creator", "executor", "participant"])?;
+            let mut base = Self::smart_roles_base(&roles);
+            if let Some(s) = o.status.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                base.insert("todoStatus".into(), json!(s));
+            }
+            let cards = self.smart_list_cards(base).await?;
+            let mut seen = HashSet::new();
+            let tasks: Vec<Value> = cards
+                .iter()
+                .filter(|m| {
+                    let id = smart_task_id(m);
+                    id.is_empty() || seen.insert(id)
+                })
+                .map(smart_project)
+                .collect();
+            Ok::<_, DtError>(json!({ "tasks": tasks, "count": tasks.len() }))
+        }
+        .await;
+        match r {
+            Ok(d) => ok_at(tool, d),
+            Err(e) => fail_at(tool, e),
+        }
+    }
+
+    /// 今天（本地时区）到期的待办（dws `todo +due-today`）。`role_types` 省略 = executor。只读。
+    pub async fn todo_due_today(&self, role_types: Option<&str>) -> ApiResult {
+        let tool = "get_user_todos_in_current_org";
+        let r = async {
+            let roles = smart_roles(role_types, &["executor"])?;
+            let today = chrono::Local::now().date_naive();
+            let ms = |d: chrono::NaiveDate| {
+                d.and_hms_opt(0, 0, 0)
+                    .and_then(|t| t.and_local_timezone(chrono::Local).earliest())
+                    .map(|t| t.timestamp_millis())
+                    .unwrap_or(0)
+            };
+            let (start, end) = (ms(today), ms(today.succ_opt().unwrap_or(today)));
+            let mut base = Self::smart_roles_base(&roles);
+            base.insert("planFinishDateStart".into(), json!(start));
+            base.insert("planFinishDateEnd".into(), json!(end));
+            let cards = self.smart_list_cards(base).await?;
+            let mut tasks = Vec::new();
+            for m in &cards {
+                let Some(d) = smart_due(m) else {
+                    return Err(smart_err("malformed_due_time", "今天到期结果缺少可解析的 dueTime"));
+                };
+                if (start..end).contains(&d) {
+                    tasks.push(smart_project(m));
+                }
+            }
+            Ok(json!({ "count": tasks.len(), "tasks": tasks }))
+        }
+        .await;
+        match r {
+            Ok(d) => ok_at(tool, d),
+            Err(e) => fail_at(tool, e),
+        }
+    }
+
+    /// 我（执行人）已过期且未完成的待办（dws `todo +overdue`）。返回 `{overdue: [{subject, dueTime, taskId}]}`。只读。
+    pub async fn todo_overdue(&self) -> ApiResult {
+        let tool = "get_user_todos_in_current_org";
+        match self.smart_list_cards(Self::smart_roles_base(&["executor".into()])).await {
+            Ok(cards) => {
+                let now = chrono::Utc::now().timestamp_millis();
+                let overdue: Vec<Value> = cards
+                    .iter()
+                    .filter_map(|m| {
+                        let d = smart_due(m)?;
+                        (d < now && !smart_is_done(m)).then(|| {
+                            json!({ "subject": m.get("subject").and_then(Value::as_str).unwrap_or_default(), "dueTime": d, "taskId": smart_task_id(m) })
+                        })
+                    })
+                    .collect();
+                ok_at(tool, json!({ "overdue": overdue }))
+            }
+            Err(e) => fail_at(tool, e),
+        }
+    }
+
+    /// 上传待办附件（dws `todo +upload-attachment`）。dws 的快捷命令只提示改用原子命令；
+    /// 这里直接调用同一个上传流程 [`Self::todo_task_add_attachment`]。写操作。
+    pub async fn todo_upload_attachment(&self, task_id: &str, file_path: &str) -> ApiResult {
+        self.todo_task_add_attachment(task_id, file_path).await
+    }
 }

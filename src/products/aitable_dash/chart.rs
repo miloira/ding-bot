@@ -121,7 +121,7 @@ pub struct ChartTemplatesOptions {
 }
 
 /// dws `verifyChartConfiguration`。
-fn verify_chart_configuration(body: &Obj, cfg: &Obj, layout: &Obj) -> bool {
+pub(crate) fn verify_chart_configuration(body: &Obj, cfg: &Obj, layout: &Obj) -> bool {
     let empty = Obj::new();
     let widget = body
         .get("widget")
@@ -190,7 +190,7 @@ fn normalize_directions(v: &Value) -> Value {
 }
 
 /// dws `parseChartBatch`（快捷命令）。
-fn parse_chart_batch(raw: &str) -> DtResult<Vec<(Obj, Obj)>> {
+pub(crate) fn parse_chart_batch(raw: &str) -> DtResult<Vec<(Obj, Obj)>> {
     let arr = match serde_json::from_str::<Value>(raw) {
         Ok(Value::Array(a)) => a,
         _ => return Err(verr("charts 必须是 JSON 数组")),

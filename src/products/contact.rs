@@ -1940,3 +1940,327 @@ fn label_members_args(label_ids: &[i64], staff: Vec<String>) -> DtResult<Value> 
     }
     Ok(json!({ "labelIds": label_ids, "staffIds": staff }))
 }
+
+/* ------------------------------------------------------------------ */
+/* smart 组合命令（dws internal/shortcut/smart/{whoami,lookup,by_mobile, */
+/* org,team,resolve_dept,dept_members,contact_strict}.go）               */
+/* ------------------------------------------------------------------ */
+
+/// dws `strictUserDetail`：`result` 必须恰好一项，返回其 `orgEmployeeModel`，身份要与请求一致。
+fn smart_user_detail(data: &Value, expected: &str) -> DtResult<Value> {
+    let env = envelope(data)?;
+    let items = object_collection(env, &["result"])?;
+    if items.len() != 1 {
+        return Err(verr(
+            "unexpected_detail_count",
+            format!("用户详情应唯一，实际返回 {} 项", items.len()),
+        ));
+    }
+    let model = match items[0].get("orgEmployeeModel") {
+        Some(Value::Object(m)) if !m.is_empty() => m,
+        _ => return Err(verr("malformed_result", "用户详情缺少非空 orgEmployeeModel")),
+    };
+    let mut actual = cstr(model, "orgUserId");
+    if actual.is_empty() {
+        actual = cstr(model, "userId");
+    }
+    if actual.is_empty() {
+        return Err(verr("missing_stable_identity", "用户详情缺少 userId/orgUserId"));
+    }
+    if !expected.is_empty() && actual != expected {
+        return Err(verr("identity_mismatch", "用户详情稳定身份与请求不一致"));
+    }
+    Ok(Value::Object(model.clone()))
+}
+
+/// dws `strictPrimaryDeptID`：`depts` 非空、每项有唯一正整数 deptId，取第一项。
+fn smart_primary_dept(model: &Value) -> DtResult<i64> {
+    let depts = match model.get("depts") {
+        Some(Value::Array(a)) if !a.is_empty() => a,
+        _ => return Err(verr("missing_collection", "用户详情缺少非空 depts 数组")),
+    };
+    let mut seen = HashSet::new();
+    let mut primary = 0;
+    for (i, d) in depts.iter().enumerate() {
+        let d = match d {
+            Value::Object(m) if !m.is_empty() => m,
+            _ => return Err(verr("malformed_item", format!("depts[{i}] 不是非空对象"))),
+        };
+        let Some(id) = cint(d.get("deptId")).filter(|x| *x > 0) else {
+            return Err(verr("missing_stable_identity", format!("depts[{i}] 缺少有效 deptId")));
+        };
+        if !seen.insert(id) {
+            return Err(verr("duplicate_stable_identity", format!("depts[{i}] 重复 deptId")));
+        }
+        if i == 0 {
+            primary = id;
+        }
+    }
+    Ok(primary)
+}
+
+/// dws `strictDeptDetail`：`result` 是对象，deptId 与请求一致。
+fn smart_dept_detail(data: &Value, expected: i64) -> DtResult<Value> {
+    let env = envelope(data)?;
+    let mut detail = match env.get("result") {
+        Some(Value::Object(m)) if !m.is_empty() => m.clone(),
+        _ => return Err(verr("malformed_result", "部门详情 result 必须是非空对象")),
+    };
+    let Some(id) = cint(detail.get("deptId")).filter(|x| *x > 0) else {
+        return Err(verr("missing_stable_identity", "部门详情缺少有效 deptId"));
+    };
+    if expected > 0 && id != expected {
+        return Err(verr("identity_mismatch", "部门详情稳定身份与请求不一致"));
+    }
+    if !opt_str(&detail, "deptName").2 {
+        return Err(verr("malformed_result", "部门详情 deptName 必须是字符串"));
+    }
+    detail.insert("deptId".into(), json!(id));
+    Ok(Value::Object(detail))
+}
+
+/// dws `stripHighlightTags`：去掉搜索结果里的高亮标签。
+fn strip_highlight(s: &str) -> String {
+    ["<red>", "</red>", "<b>", "</b>", "<em>", "</em>"]
+        .iter()
+        .fold(s.to_string(), |acc, t| acc.replace(t, ""))
+}
+
+/// dws `strictDeptCandidates`：`deptList` 每项有唯一 deptId 和非空 deptName。
+fn smart_dept_candidates(data: &Value) -> DtResult<Vec<(i64, String)>> {
+    let env = envelope(data)?;
+    let items = object_collection(env, &["deptList"])?;
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for (i, it) in items.iter().enumerate() {
+        let Some(id) = cint(it.get("deptId")).filter(|x| *x > 0) else {
+            return Err(verr("missing_stable_identity", format!("部门结果第 {i} 项缺少有效 deptId")));
+        };
+        if !seen.insert(id) {
+            return Err(verr("duplicate_stable_identity", format!("部门结果包含重复 deptId {id}")));
+        }
+        let name = strip_highlight(&cstr(it, "deptName"));
+        if name.is_empty() {
+            return Err(verr("malformed_item", format!("部门结果第 {i} 项缺少 deptName")));
+        }
+        out.push((id, name));
+    }
+    Ok(out)
+}
+
+/// dws `strictWhoami`：投影成 `{userId, name, mobile, email, org, dept}`。
+fn smart_whoami(data: &Value) -> DtResult<Value> {
+    let model = smart_user_detail(data, "")?;
+    let m = model.as_object().unwrap();
+    let mut out = Map::new();
+    out.insert("userId".into(), json!(first_str(m, &["userId", "orgUserId"])));
+    for (k, keys) in [
+        ("name", &["orgUserName"][..]),
+        ("mobile", &["orgUserMobile"]),
+        ("email", &["orgAuthEmail", "orgEmail"]),
+        ("org", &["orgName"]),
+    ] {
+        let v = first_str(m, keys);
+        if !v.is_empty() {
+            out.insert(k.into(), json!(v));
+        }
+    }
+    if let Some(d) = m.get("depts").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_object) {
+        let n = cstr(d, "deptName");
+        if !n.is_empty() {
+            out.insert("dept".into(), json!(n));
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+impl DingTalkBot {
+    /// 一次严格读：调用 + 业务校验，返回 data 或错误（smart 命令串联多步时用）。
+    async fn contact_step<T>(&self, tool: &str, args: Value, f: impl FnOnce(&Value) -> DtResult<T>) -> DtResult<T> {
+        let r = self.read(P, tool, args).await;
+        if !r.ok {
+            let mut e = DtError::api(r.error.unwrap_or_default());
+            e.code = r.error_code;
+            return Err(e);
+        }
+        f(&r.data.unwrap_or(Value::Null))
+    }
+
+    /// dws `strictResolveContactUser`：按姓名搜通讯录，必须唯一命中，返回 userId。
+    async fn contact_resolve_name(&self, name: &str) -> DtResult<String> {
+        if name.trim().is_empty() {
+            return Err(verr("empty_parameter", "--name 不能为空白"));
+        }
+        self.contact_step("search_contact_by_key_word", json!({ "keyword": name }), |d| {
+            let env = envelope(d)?;
+            let items = object_collection(env, &["result"])?;
+            let mut ids: Vec<String> = Vec::new();
+            for (i, it) in items.iter().enumerate() {
+                let id = cstr(it, "userId");
+                if id.is_empty() {
+                    return Err(verr("missing_stable_identity", format!("用户结果第 {i} 项缺少 userId")));
+                }
+                if ids.contains(&id) {
+                    return Err(verr("duplicate_stable_identity", format!("用户结果第 {i} 项重复 userId")));
+                }
+                ids.push(id);
+            }
+            match ids.len() {
+                0 => Err(verr("not_found", "未找到匹配的通讯录用户")),
+                1 => Ok(ids.remove(0)),
+                n => Err(verr("ambiguous_match", format!("匹配到 {n} 个用户；请提供更精确的姓名"))),
+            }
+        })
+        .await
+    }
+
+    async fn contact_user_profile(&self, user_id: &str) -> DtResult<Value> {
+        self.contact_step("get_user_info_by_user_ids", json!({ "user_id_list": [user_id] }), |d| {
+            smart_user_detail(d, user_id)
+        })
+        .await
+    }
+
+    /// 我自己的通讯录资料（dws `contact +me`）：`{userId, name, mobile, email, org, dept}`。只读。
+    pub async fn contact_me(&self) -> ApiResult {
+        let op = "contact/get_current_user_profile";
+        done(op, self.contact_step("get_current_user_profile", json!({}), smart_whoami).await)
+    }
+
+    /// 按姓名查某人的完整资料（dws `contact +lookup`）：先唯一解析 userId，再取详情。返回 `{profile}`。只读。
+    pub async fn contact_lookup(&self, name: &str) -> ApiResult {
+        let r = async {
+            let uid = self.contact_resolve_name(name).await?;
+            Ok(json!({ "profile": self.contact_user_profile(&uid).await? }))
+        }
+        .await;
+        done("contact/get_user_info_by_user_ids", r)
+    }
+
+    /// 按手机号查某人的完整资料（dws `contact +by-mobile`）。返回 `{profile}`；没人绑定该手机号时报错。只读。
+    pub async fn contact_by_mobile(&self, mobile: &str) -> ApiResult {
+        let r = async {
+            let Some(m) = normalize_mobile(mobile) else {
+                return Err(verr(
+                    "invalid_mobile",
+                    "--mobile 必须是至少 6 位数字的手机号，可包含国家码、空格、连字符或括号",
+                ));
+            };
+            let uid = self
+                .contact_step("search_user_by_mobile", json!({ "mobile": m }), |d| {
+                    let env = envelope(d)?;
+                    let Some(raw) = env.get("result") else {
+                        return Err(verr("not_found", "未找到绑定该手机号的通讯录用户"));
+                    };
+                    let res = match raw {
+                        Value::Object(o) if !o.is_empty() => o,
+                        _ => return Err(verr("malformed_result", "手机号精确查询 result 必须是非空对象")),
+                    };
+                    let id = cstr(res, "userId");
+                    if id.is_empty() {
+                        return Err(verr("missing_stable_identity", "手机号精确查询结果缺少非空 userId"));
+                    }
+                    for k in ["orgUserName", "openDingTalkId"] {
+                        if !opt_str(res, k).2 {
+                            return Err(verr("malformed_optional_field", format!("手机号精确查询 {k} 必须是字符串")));
+                        }
+                    }
+                    Ok(id)
+                })
+                .await?;
+            Ok(json!({ "profile": self.contact_user_profile(&uid).await? }))
+        }
+        .await;
+        done("contact/get_user_info_by_user_ids", r)
+    }
+
+    /// 按姓名查某人主部门的详情（dws `contact +org`）。返回 `{department}`。只读。
+    pub async fn contact_org(&self, name: &str) -> ApiResult {
+        let r = async {
+            let uid = self.contact_resolve_name(name).await?;
+            let dept = smart_primary_dept(&self.contact_user_profile(&uid).await?)?;
+            let d = self
+                .contact_step("get_dept_info_by_dept_id", json!({ "deptId": dept }), |d| smart_dept_detail(d, dept))
+                .await?;
+            Ok(json!({ "department": d }))
+        }
+        .await;
+        done("contact/get_dept_info_by_dept_id", r)
+    }
+
+    /// 按姓名列出某人主部门的直属成员，不含下级部门（dws `contact +team`）。返回 `{count, members}`。只读。
+    pub async fn contact_team(&self, name: &str) -> ApiResult {
+        let r = async {
+            let uid = self.contact_resolve_name(name).await?;
+            let dept = smart_primary_dept(&self.contact_user_profile(&uid).await?)?;
+            self.contact_step(
+                "get_dept_members_by_deptId",
+                json!({ "deptIds": [dept.to_string()] }),
+                |d| strict_members(d, "deptUserList"),
+            )
+            .await
+        }
+        .await;
+        done("contact/get_dept_members_by_deptId", r)
+    }
+
+    /// 按名称搜部门并解析唯一 deptId（dws `contact +resolve-dept`）。只读。
+    ///
+    /// 唯一命中返回 `{resolved: true, deptId, name}`；多个命中返回 `{resolved: false, count, candidates}`；
+    /// 没有命中报错。
+    pub async fn contact_resolve_dept(&self, name: &str) -> ApiResult {
+        let r = async {
+            if name.trim().is_empty() {
+                return Err(verr("empty_parameter", "--name 不能为空白"));
+            }
+            let c = self
+                .contact_step("search_dept_by_keyword", json!({ "query": name }), smart_dept_candidates)
+                .await?;
+            match c.as_slice() {
+                [] => Err(DtError::validation(format!("没有找到名称包含 {name} 的部门"))),
+                [(id, n)] => Ok(json!({ "resolved": true, "deptId": id.to_string(), "name": n })),
+                _ => Ok(json!({
+                    "resolved": false,
+                    "count": c.len(),
+                    "candidates": c.iter().map(|(id, n)| json!({ "deptId": id.to_string(), "name": n })).collect::<Vec<_>>(),
+                })),
+            }
+        }
+        .await;
+        done("contact/search_dept_by_keyword", r)
+    }
+
+    /// 按部门名列出部门直属成员（dws `contact +dept-members`）：部门名必须唯一命中，多个命中时列出候选。
+    /// 返回 `{count, members}`。只读。
+    pub async fn contact_dept_members(&self, dept: &str) -> ApiResult {
+        let r = async {
+            let kw = dept.trim();
+            if kw.is_empty() {
+                return Err(verr("empty_parameter", "--dept 不能为空白"));
+            }
+            let c = self
+                .contact_step("search_dept_by_keyword", json!({ "query": kw }), smart_dept_candidates)
+                .await?;
+            let id = match c.as_slice() {
+                [] => return Err(DtError::validation(format!("没找到名字里包含 {kw:?} 的部门；换个更准确的部门名再试"))),
+                [(id, _)] => *id,
+                _ => {
+                    let labels: Vec<String> = c.iter().map(|(id, n)| format!("{n}({id})")).collect();
+                    return Err(DtError::validation(format!(
+                        "{kw:?} 匹配到 {} 个部门：{}。请用更精确的部门名，或直接用 contact_list_dept_members(deptId)",
+                        c.len(),
+                        labels.join("、")
+                    )));
+                }
+            };
+            self.contact_step(
+                "get_dept_members_by_deptId",
+                json!({ "deptIds": [id.to_string()] }),
+                |d| strict_members(d, "deptUserList"),
+            )
+            .await
+        }
+        .await;
+        done("contact/get_dept_members_by_deptId", r)
+    }
+}

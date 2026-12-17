@@ -14,7 +14,7 @@
 //! 本地文件读写限制在 `options().cwd` 内。
 mod attachment;
 mod comment;
-mod common;
+pub(crate) mod common;
 mod io;
 mod query;
 mod verify;

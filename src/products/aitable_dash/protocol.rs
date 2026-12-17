@@ -35,7 +35,7 @@ pub(super) fn layout_int(layout: &Obj, key: &str) -> Result<i64, String> {
 }
 
 /// dws `ValidateRootChartLayout`：根布局 x/y/w/h 校验；非根 parentId 使用独立坐标系，直接拒绝。
-pub(super) fn validate_root_layout(layout: &Obj, total: i64) -> Result<(), String> {
+pub(crate) fn validate_root_layout(layout: &Obj, total: i64) -> Result<(), String> {
     if total != GRID_V1 && total != GRID_V2 {
         return Err(format!("不支持的 Dashboard 根布局列数 {total}"));
     }
@@ -77,7 +77,7 @@ fn is_number_two(v: Option<&Value>) -> bool {
 
 /// dws `ResolveDashboardRootColumns`：先核对 Base/Dashboard 身份；应用模式 48 列；
 /// 普通模式要求 `meta.schemaVersionTypeVerified=true`，schemaVersion 为 JSON number 2 时 48 列，否则 12 列。
-pub(super) fn resolve_root_columns(
+pub(crate) fn resolve_root_columns(
     payload: &Value,
     base_id: &str,
     dashboard_id: &str,

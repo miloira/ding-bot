@@ -25,6 +25,7 @@
 //! - dws 的 `--yes` 交互确认、`--format`、只读重试（指数退避）没有移植。
 
 mod ai_wait;
+mod build_plan;
 mod base;
 mod field;
 mod perm;
@@ -34,6 +35,7 @@ mod url;
 mod util;
 
 pub use self::ai_wait::AitableFieldWaitAiOptions;
+pub use self::build_plan::AitableBuildPlanOptions;
 pub use self::base::{
     AitableBaseBootstrapOptions, AitableBaseCopyOptions, AitableBaseCreateOptions,
     AitableBaseListOptions, AitableTemplateSearchOptions,

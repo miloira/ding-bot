@@ -1187,11 +1187,23 @@ impl DingTalkBot {
 
     /// dws `CollectTranscript`：跟随 hasNext/nextToken 全量拉取逐字稿，去重，游标漂移即失败。
     async fn collect_transcript(&self, id: &str, page_limit: i64) -> (Transcript, Option<DtError>) {
+        self.collect_transcript_with(id, "0", "", false, page_limit).await
+    }
+
+    /// 同 [`Self::collect_transcript`]，可指定排序方向、起始 nextToken，以及只读一页（`single_page`）。
+    async fn collect_transcript_with(
+        &self,
+        id: &str,
+        direction: &str,
+        cursor: &str,
+        single_page: bool,
+        page_limit: i64,
+    ) -> (Transcript, Option<DtError>) {
         let max = if page_limit <= 0 { 1000 } else { page_limit };
-        let mut t = Transcript::default();
+        let mut t = Transcript { next: cursor.to_string(), ..Default::default() };
         let mut seen_tokens = HashSet::new();
         let mut seen_items = HashSet::new();
-        let mut token = String::new();
+        let mut token = cursor.to_string();
         for page_index in 1..=max {
             if !seen_tokens.insert(token.clone()) {
                 t.next = token;
@@ -1204,7 +1216,7 @@ impl DingTalkBot {
                     ))),
                 );
             }
-            let mut params = json!({ "taskUuid": id, "direction": "0" });
+            let mut params = json!({ "taskUuid": id, "direction": direction });
             if !token.is_empty() {
                 params["nextToken"] = json!(token);
             }
@@ -1234,6 +1246,10 @@ impl DingTalkBot {
                 }
             }
             t.next = page.next_token.clone();
+            if single_page {
+                t.complete = !page.has_more;
+                return (t, None);
+            }
             if !page.has_more {
                 t.complete = true;
                 t.next.clear();
@@ -3837,5 +3853,384 @@ mod tests {
         )
         .is_err());
         assert!(select_artifacts(&["summary,bogus".into()]).is_err());
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* smart 组合命令（dws internal/shortcut/smart/{latest_minutes,          */
+/* minutes_search,transcript,action_items,replace_batch}.go）            */
+/* ------------------------------------------------------------------ */
+
+/// dws `minutesdata.timestamp`：数字、数字字符串或 RFC3339（换算成纳秒，只用于比较）。
+fn smart_time(item: &Value) -> Option<f64> {
+    ["createTime", "gmtCreate", "startTime", "createTimeStart"].iter().find_map(|k| match item.get(*k)? {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok().or_else(|| {
+            chrono::DateTime::parse_from_rfc3339(s.trim())
+                .ok()
+                .and_then(|t| t.timestamp_nanos_opt())
+                .map(|n| n as f64)
+        }),
+        _ => None,
+    })
+}
+
+/// dws `minutesdata.LatestTaskUUID`：按创建 / 开始时间取最新；列表为空返回空串。
+fn smart_latest(page: &Page) -> DtResult<String> {
+    let mut best: Option<(f64, String)> = None;
+    for (i, item) in page.items.iter().enumerate() {
+        let id = task_uuid(item);
+        if id.is_empty() {
+            return Err(bad(format!("minutes list item {i} has no task UUID")));
+        }
+        if let Some(t) = smart_time(item) {
+            if best.as_ref().is_none_or(|(b, _)| t > *b) {
+                best = Some((t, id));
+            }
+        }
+    }
+    match best {
+        Some((_, id)) => Ok(id),
+        None if page.items.is_empty() => Ok(String::new()),
+        None => Err(bad("minutes list is non-empty but no item has a comparable creation/start time")),
+    }
+}
+
+/// 一条替换规则（`minutes_replace_batch`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplacePair {
+    pub original: String,
+    pub replacement: String,
+}
+
+impl ReplacePair {
+    /// 解析 `"原文=>替换"`。
+    pub fn parse(raw: &str) -> DtResult<ReplacePair> {
+        let Some((o, r)) = raw.split_once("=>") else {
+            return Err(verr(format!("替换规则 {raw:?} 缺少分隔符 \"=>\"，应为 \"原文=>替换\"")));
+        };
+        Ok(ReplacePair { original: o.trim().to_string(), replacement: r.trim().to_string() })
+    }
+
+    /// 解析 JSON：`[{source|originalText, replacement|replacedText}]` 或 `{"replacements": [...]}`。
+    pub fn parse_json(v: &Value) -> DtResult<Vec<ReplacePair>> {
+        let arr = v
+            .as_array()
+            .or_else(|| v.get("replacements").and_then(Value::as_array))
+            .ok_or_else(|| verr("json 必须是替换规则数组或 {\"replacements\":[...]}"))?;
+        if arr.is_empty() {
+            return Err(verr("json 至少需要一条替换规则"));
+        }
+        arr.iter()
+            .enumerate()
+            .map(|(i, it)| {
+                let s = |a: &str, b: &str| {
+                    let x = it.get(a).and_then(Value::as_str).unwrap_or_default();
+                    if x.is_empty() { it.get(b).and_then(Value::as_str).unwrap_or_default() } else { x }.trim().to_string()
+                };
+                let original = s("source", "originalText");
+                if original.is_empty() {
+                    return Err(verr(format!("json 第 {i} 条规则缺少 source/originalText")));
+                }
+                Ok(ReplacePair { original, replacement: s("replacement", "replacedText") })
+            })
+            .collect()
+    }
+}
+
+/// 收集逐字稿里的文本字段（paragraph / sentence / word / text / content），用于替换前后比对。
+fn transcript_text(paragraphs: &[Value]) -> DtResult<String> {
+    if paragraphs.is_empty() {
+        return Err(bad("逐字稿为空，无法证明文字替换目标或写入结果"));
+    }
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => {
+                for (k, c) in m {
+                    match (k.as_str(), c) {
+                        ("paragraph" | "sentence" | "word" | "text" | "content", Value::String(s)) if !s.is_empty() => out.push(s.clone()),
+                        ("paragraph" | "sentence" | "word" | "text" | "content", Value::String(_)) => {}
+                        _ => walk(c, out),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut parts = Vec::new();
+    paragraphs.iter().for_each(|p| walk(p, &mut parts));
+    if parts.is_empty() {
+        return Err(bad("逐字稿没有可验证的文本字段"));
+    }
+    Ok(parts.join("\n"))
+}
+
+/// dws `replaceReadbackVerified`。
+fn replace_verified(before: &str, after: &str, p: &ReplacePair, before_src: usize, before_dst: usize) -> bool {
+    if before == after {
+        return false;
+    }
+    let after_src = after.matches(p.original.as_str()).count();
+    if p.replacement.is_empty() {
+        return after_src < before_src;
+    }
+    let after_dst = after.matches(p.replacement.as_str()).count();
+    if p.replacement.contains(&p.original) {
+        return after_dst > before_dst;
+    }
+    after_src < before_src && after_dst > before_dst
+}
+
+/// `minutes_transcript` 选项（dws `minutes +transcript`）。
+#[derive(Debug, Clone, Default)]
+pub struct MinutesTranscriptOptions {
+    /// 听记 taskUuid；省略时取我最新的一条
+    pub id: Option<String>,
+    /// 只在自动选最新一条时用来缩小候选
+    pub keyword: Option<String>,
+    /// `0` 正序（默认）/ `1` 倒序
+    pub direction: Option<String>,
+    /// 起始 nextToken
+    pub cursor: Option<String>,
+    /// 只读一页
+    pub single_page: bool,
+    /// 自动翻页上限，默认 100
+    pub page_limit: Option<i64>,
+}
+
+impl DingTalkBot {
+    /// 我创建的听记里最新一条的 taskUuid（可按关键词缩小范围）；没有听记时报“暂无妙记”。
+    async fn smart_latest_minutes(&self, keyword: Option<&str>) -> DtResult<String> {
+        let mut a = json!({ "belongingConditionId": "created", "maxResults": 20 });
+        if let Some(k) = keyword.filter(|k| !k.is_empty()) {
+            a["keyword"] = json!(k);
+        }
+        let d = self.mrd(LIST_TOOL, a).await?;
+        let id = smart_latest(&data::parse_list_page(&d)?)?;
+        if id.is_empty() {
+            return Err(verr("暂无妙记"));
+        }
+        Ok(id)
+    }
+
+    /// 读完整逐字稿并拼出文本（替换前后比对用）。
+    async fn transcript_full_text(&self, id: &str, limit: i64) -> DtResult<String> {
+        let (t, e) = self.collect_transcript_with(id, "0", "", false, limit).await;
+        match e {
+            Some(e) => Err(e),
+            None => transcript_text(&t.paragraphs),
+        }
+    }
+
+    /// 我最新一条听记的基础信息（dws `minutes +latest`）。只读。
+    pub async fn minutes_latest(&self, keyword: Option<&str>) -> ApiResult {
+        let tool = "get_minutes_basic_info";
+        let r = async {
+            let id = self.smart_latest_minutes(keyword).await?;
+            let d = self.mrd(tool, json!({ "taskUuid": id })).await?;
+            data::basic(&id, &d).map(Value::Object)
+        }
+        .await;
+        match r {
+            Ok(v) => done(tool, v),
+            Err(e) => fail(tool, e),
+        }
+    }
+
+    /// 按关键词搜索我创建的听记，最多 20 条（dws `minutes +minutes-search`）。返回 `{count, minutes}`。只读。
+    pub async fn minutes_search_mine(&self, query: &str) -> ApiResult {
+        let r = async {
+            let q = required(query, "query")?;
+            let d = self
+                .mrd(LIST_TOOL, json!({ "belongingConditionId": "created", "maxResults": 20, "keyword": q }))
+                .await?;
+            let rows = data::project_list(&data::parse_list_page(&d)?)?;
+            Ok::<_, DtError>(json!({ "count": rows.len(), "minutes": rows }))
+        }
+        .await;
+        match r {
+            Ok(v) => done(LIST_TOOL, v),
+            Err(e) => fail(LIST_TOOL, e),
+        }
+    }
+
+    /// 读取指定或最新一条听记的完整逐字稿（dws `minutes +transcript`）。
+    ///
+    /// 默认跟随 nextToken 读完并去重；返回 `{taskUuid, direction, complete, pages, paragraphCount,
+    /// duplicateCount, paragraphList, nextToken?}`。中途失败时 `ok=false`，已读到的段落仍在 `data`。只读。
+    pub async fn minutes_transcript(&self, o: MinutesTranscriptOptions) -> ApiResult {
+        let tool = "get_minutes_transcription";
+        let dir = o.direction.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "0".into());
+        if dir != "0" && dir != "1" {
+            return fail(tool, verr("--direction 只能是 0 或 1"));
+        }
+        let limit = o.page_limit.unwrap_or(100);
+        if limit <= 0 {
+            return fail(tool, verr("--page-limit 必须大于 0"));
+        }
+        let id = match o.id.clone().filter(|i| !i.trim().is_empty()) {
+            Some(i) => i.trim().to_string(),
+            None => match self.smart_latest_minutes(o.keyword.as_deref()).await {
+                Ok(i) => i,
+                Err(e) => return fail(LIST_TOOL, e),
+            },
+        };
+        let (t, err) = self
+            .collect_transcript_with(&id, &dir, o.cursor.as_deref().unwrap_or_default(), o.single_page, limit)
+            .await;
+        let payload = transcript_payload(&id, &dir, &t);
+        match err {
+            None => done(tool, payload),
+            Some(e) => fail_data(
+                tool,
+                DtError::api(format!("逐字稿读取不完整：已读取 {} 页、{} 个段落（{}）", t.pages, t.paragraphs.len(), e.message))
+                    .with_code("minutes_transcript_incomplete"),
+                payload,
+            ),
+        }
+    }
+
+    /// 指定或最新一条听记里已抽取的行动项（dws `minutes +action-items`）。只读，不会创建钉钉待办。
+    ///
+    /// 只有服务端明确返回的数组才算结果；空数组表示确实没有行动项，响应异常时 `ok=false`。
+    pub async fn minutes_action_items(&self, id: Option<&str>) -> ApiResult {
+        let tool = "list_minutes_todos";
+        let id = match id.map(str::trim).filter(|i| !i.is_empty()) {
+            Some(i) => i.to_string(),
+            None => match self.smart_latest_minutes(None).await {
+                Ok(i) => i,
+                Err(e) => return fail(LIST_TOOL, e),
+            },
+        };
+        let fact = match self.mrd(tool, json!({ "taskUuid": id })).await {
+            Ok(d) => data::inspect_todos(&id, &d),
+            Err(e) => data::Todos::failed(&id, &e),
+        };
+        match fact.err() {
+            Ok(()) => done(tool, fact.payload()),
+            Err(e) => fail_data(tool, e, Value::Object(fact.ledger())),
+        }
+    }
+
+    /// 预检并批量执行多组文字替换（dws `minutes +replace-batch`）。写操作，会同时影响逐字稿和摘要。
+    ///
+    /// 先读完整逐字稿确认每条原文都存在（有一条不存在就不写入），再逐条写入并重新读取逐字稿核对。
+    /// `continue_on_failure=false`（默认）时首错即停，剩下的标为 unattempted。底层不是事务、没有回滚；
+    /// 有任何失败 `ok=false`，`data` 里是 `{applied, failed, unattempted, results}` 账本。
+    pub async fn minutes_replace_batch(
+        &self,
+        id: &str,
+        pairs: &[ReplacePair],
+        continue_on_failure: bool,
+        page_limit: Option<i64>,
+    ) -> ApiResult {
+        let tool = "replace_minutes_text";
+        let policy = if continue_on_failure { "continue" } else { "stop" };
+        let limit = page_limit.unwrap_or(100);
+        let prep = (|| {
+            let id = required(id, "id")?;
+            if limit <= 0 {
+                return Err(verr("--page-limit 必须大于 0"));
+            }
+            if pairs.is_empty() {
+                return Err(verr("至少需要一条替换规则"));
+            }
+            let mut seen = HashSet::new();
+            for p in pairs {
+                if p.original.trim().is_empty() {
+                    return Err(verr("替换规则的原文不能为空"));
+                }
+                if !seen.insert(p.original.as_str()) {
+                    return Err(verr(format!("重复的「原文」{:?}：同一个原文只能有一条替换规则", p.original)));
+                }
+            }
+            Ok(id)
+        })();
+        let id = match prep {
+            Ok(i) => i,
+            Err(e) => return fail(tool, e),
+        };
+        let rules: Vec<Value> = pairs
+            .iter()
+            .map(|p| json!({ "originalText": p.original, "replacedText": p.replacement }))
+            .collect();
+        if self.options().dry_run {
+            let mut plan = Map::new();
+            plan.insert("failurePolicy".into(), json!(policy));
+            plan.insert("taskUuid".into(), json!(id));
+            plan.insert("total".into(), json!(pairs.len()));
+            plan.insert("replacements".into(), json!(rules));
+            return dry(tool, "minutes.replace_batch", plan);
+        }
+        let mut current = match self.transcript_full_text(&id, limit).await {
+            Ok(t) => t,
+            Err(e) => return fail("get_minutes_transcription", e),
+        };
+        if let Some(p) = pairs.iter().find(|p| !current.contains(p.original.as_str())) {
+            return fail(tool, verr(format!("完整逐字稿中不存在待替换原文 {:?}；未执行任何写入", p.original)));
+        }
+        let (mut applied, mut failed, mut unattempted) = (0usize, 0usize, 0usize);
+        let mut results = Vec::new();
+        for (i, p) in pairs.iter().enumerate() {
+            let args = json!({ "taskUuid": id, "originalText": p.original, "replacedText": p.replacement });
+            let mut err = self
+                .mwr("minutesReplaceText", json!({ "taskUuid": id }), tool, args)
+                .await
+                .and_then(|d| data::require_ack("replace text", &d))
+                .err()
+                .map(|e| e.message);
+            let acked = err.is_none();
+            let mut entry = json!({ "originalText": p.original, "replacedText": p.replacement });
+            if acked {
+                entry["acknowledged"] = json!(true);
+                let (bs, bd) = (current.matches(p.original.as_str()).count(), current.matches(p.replacement.as_str()).count());
+                match self.transcript_full_text(&id, limit).await {
+                    Err(e) => err = Some(format!("写入已确认但逐字稿读回失败: {}", e.message)),
+                    Ok(after) if !replace_verified(&current, &after, p, bs, bd) => {
+                        err = Some("写入已确认但逐字稿读回未证明替换生效".into())
+                    }
+                    Ok(after) => {
+                        current = after;
+                        entry["verified"] = json!(true);
+                    }
+                }
+            }
+            match err {
+                None => {
+                    entry["applied"] = json!(true);
+                    applied += 1;
+                    results.push(entry);
+                }
+                Some(e) => {
+                    entry["error"] = json!(e);
+                    entry["remoteEffectUnknown"] = json!(acked);
+                    failed += 1;
+                    results.push(entry);
+                    if !continue_on_failure {
+                        for q in &pairs[i + 1..] {
+                            results.push(json!({ "originalText": q.original, "replacedText": q.replacement, "unattempted": true }));
+                            unattempted += 1;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        let payload = json!({
+            "ok": failed == 0, "partial": applied > 0 && (failed > 0 || unattempted > 0), "taskUuid": id,
+            "failurePolicy": policy, "total": pairs.len(), "applied": applied, "failed": failed,
+            "unattempted": unattempted, "results": results,
+        });
+        if failed > 0 {
+            fail_data(
+                tool,
+                DtError::api(format!("批量替换未完成：成功 {applied}、失败 {failed}、未执行 {unattempted}"))
+                    .with_code("minutes_replace_partial_failure"),
+                payload,
+            )
+        } else {
+            done(tool, payload)
+        }
     }
 }

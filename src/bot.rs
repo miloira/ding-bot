@@ -497,6 +497,11 @@ impl DingTalkBot {
         *self.inner.self_open_id.write().unwrap() = id;
     }
 
+    /// 手动设置当前登录用户（离线测试用；正常由 start() 获取）。
+    pub fn set_user(&self, user: Option<UserInfo>) {
+        *self.inner.user.write().unwrap() = user;
+    }
+
     pub fn user(&self) -> Option<UserInfo> {
         self.inner.user.read().unwrap().clone()
     }

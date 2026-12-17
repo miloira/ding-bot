@@ -15,8 +15,8 @@
 //!
 //! 产品 ID：`aitable`（主服务）与 `aitable-helper`（`align_dashboard`、`preview_dashboard_layout`），
 //! 两者都在 `ENDPOINTS` 中。
-mod common;
-mod protocol;
+pub(crate) mod common;
+pub(crate) mod protocol;
 
 pub mod app;
 pub mod chart;

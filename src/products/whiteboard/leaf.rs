@@ -413,7 +413,7 @@ impl DingTalkBot {
                 "nodes": parsed.nodes.iter().cloned().map(Value::Object).collect::<Vec<_>>(),
             });
             let src_json = src.to_string();
-            let digest = core::sha256_digest(core::go_json(&src).as_bytes());
+            let digest = core::canonical_source_digest(&parsed.nodes);
             if let Some(e) = o
                 .expected_source_digest
                 .as_deref()

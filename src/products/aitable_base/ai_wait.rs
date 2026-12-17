@@ -147,7 +147,7 @@ pub(super) fn sha256_hex(s: &str) -> String {
 }
 
 /// dws `buildPlanIdentity`：绑定执行账号与组织（无 token 覆盖 / 网关覆盖时与 dws 计算一致）。
-fn identity(bot: &DingTalkBot) -> DtResult<String> {
+pub(super) fn identity(bot: &DingTalkBot) -> DtResult<String> {
     let u = bot.user();
     let corp = u
         .as_ref()
@@ -176,7 +176,7 @@ pub(super) fn read_task_file(path: &std::path::Path) -> Result<Value, String> {
 }
 
 /// 原子写 JSON（临时文件 + rename）。
-fn write_json_atomic(path: &std::path::Path, v: &impl Serialize) -> Result<(), String> {
+pub(super) fn write_json_atomic(path: &std::path::Path, v: &impl Serialize) -> Result<(), String> {
     let mut raw = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
     raw.push(b'\n');
     let tmp = path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4().simple()));
@@ -490,12 +490,12 @@ impl Poll {
         }
     }
 
-    fn is_true(&self, k: &str) -> bool {
+    pub(super) fn is_true(&self, k: &str) -> bool {
         self.flags.get(k) == Some(&json!(true))
     }
 
     /// 本轮剩余批次：先未查询过的行，再已查询的行；每批最多 50 条。
-    fn batches(&mut self) -> Vec<Value> {
+    pub(super) fn batches(&mut self) -> Vec<Value> {
         let unread = self.targets.iter().any(|t| {
             let field = sv(t, &["fieldId"]);
             target_record_ids(t).iter().any(|id| {
@@ -535,7 +535,7 @@ impl Poll {
             .is_some_and(|m| m.values().any(|b| *b))
     }
 
-    fn merge(&mut self, body: &Value) {
+    pub(super) fn merge(&mut self, body: &Value) {
         let complete = body.get("queryComplete") != Some(&json!(false));
         let exact = body.get("successTerminalVerifiable") == Some(&json!(true));
         for task in find_named_list(body, &["tasks"]).unwrap_or_default() {

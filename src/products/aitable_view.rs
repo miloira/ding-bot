@@ -14,7 +14,7 @@ mod form_field;
 mod form_share;
 mod view;
 mod view_filter;
-mod view_preset;
+pub(crate) mod view_preset;
 mod workflow;
 mod workflow_deploy;
 

@@ -28,3 +28,4 @@ pub mod whiteboard;
 pub mod devapp;
 pub mod agoal;
 pub mod aitable_misc;
+pub mod aitable_smart;

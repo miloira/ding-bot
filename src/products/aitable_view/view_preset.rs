@@ -357,7 +357,7 @@ fn projected_visible_field_ids(view: &Map<String, Value>) -> Option<Vec<Value>> 
 }
 
 /// dws `presetViewMatches`：现有视图是否已包含声明的类型与 config。
-fn preset_view_matches(
+pub(crate) fn preset_view_matches(
     view: &Map<String, Value>,
     view_type: &str,
     config: &Map<String, Value>,

@@ -457,7 +457,7 @@ fn node_issue(i: usize, field: &str, code: &str) -> DtError {
     ))
 }
 
-/// dws `opennodes.ValidateNodes`（不含富文本 blocks 的逐字段校验 `ValidateText`）。
+/// dws `opennodes.ValidateNodes`（含富文本校验 [`super::text::validate_text`]）。
 pub(crate) fn validate_nodes(nodes: &[Obj]) -> DtResult<()> {
     for (i, n) in nodes.iter().enumerate() {
         if has(n, "presentationOrder") && n.get("type").and_then(Value::as_str) != Some("frame") {
@@ -466,6 +466,7 @@ pub(crate) fn validate_nodes(nodes: &[Obj]) -> DtResult<()> {
             )));
         }
     }
+    super::text::validate_text(nodes)?;
     let mut index_by_id = std::collections::HashMap::new();
     for (i, n) in nodes.iter().enumerate() {
         for k in ["id", "parentId"] {
@@ -743,6 +744,17 @@ pub fn source_digest(p: &ParsedUpdate) -> String {
         "{{\"overwrite\":{},\"source\":{{\"schemaVersion\":\"1.0\",\"catalogVersion\":\"dml-v1\",\"nodes\":{nodes}}}}}",
         p.overwrite
     );
+    sha256_digest(s.as_bytes())
+}
+
+/// dws `opennodes.DigestSource`：`{"schemaVersion","catalogVersion","nodes"}`（Go 结构体字段顺序）的 sha256，
+/// 由 `whiteboard render` 输出、`create-with-content --expected-source-digest` 校验。
+pub fn canonical_source_digest(nodes: &[Obj]) -> String {
+    let nodes = go_json(&Value::Array(
+        nodes.iter().cloned().map(Value::Object).collect(),
+    ));
+    let s =
+        format!("{{\"schemaVersion\":\"1.0\",\"catalogVersion\":\"dml-v1\",\"nodes\":{nodes}}}");
     sha256_digest(s.as_bytes())
 }
 

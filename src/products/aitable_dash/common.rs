@@ -78,7 +78,7 @@ pub(super) fn validate_metadata(flag: &str, value: &Obj) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn check_metadata(flag: &str, value: &Obj) -> DtResult<()> {
+pub(crate) fn check_metadata(flag: &str, value: &Obj) -> DtResult<()> {
     validate_metadata(flag, value).map_err(verr)
 }
 
