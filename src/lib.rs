@@ -38,22 +38,22 @@ pub use api::{
     ChatCreateOptions, ChatListOptions, ChatMembersOptions, EventListOptions, EventStatusOptions,
     MyGroupsOptions, TopConversationsOptions, UnreadChatsOptions,
 };
+pub use bot::ConsumedEvent;
 pub use bot::{
-    ApiResult, BotContent, BotEvent, BotOptions, BotTarget, DingBot, ListenSpec,
-    ListenerHandle, ListenerStatus, Next, Pattern, RunResult, SendOptions, Target, UserInfo,
-    WebhookContent, WebhookOptions, WriteMeta,
+    ApiResult, BotContent, BotEvent, BotOptions, BotTarget, DingBot, ListenSpec, ListenerHandle,
+    ListenerStatus, Next, Pattern, SendOptions, Target, UserInfo, WebhookContent, WebhookOptions,
+    WriteMeta,
 };
+pub use dingtalk::event::RuleOptions;
 pub use dingtalk::{DingTalk, DtError, ErrorKind, ToolCaller};
+pub use event_ext::{AppEventSend, ConsumeSpec};
 pub use history::{
     AtMeOptions, DownloadTo, FlagListOptions, GetMessagesOptions, MgetOptions,
     RecentConversationsOptions, SearchMessagesOptions, ThreadRepliesOptions,
 };
-pub use bot::ConsumedEvent;
-pub use dingtalk::event::RuleOptions;
-pub use event_ext::{AppEventSend, ConsumeSpec};
-pub use im_ext::{ChatListMineOptions, ChatSearchOptions, EditMessageOptions, JoinAudit, TextEmotion};
+pub use im_ext::{
+    ChatListMineOptions, ChatSearchOptions, EditMessageOptions, JoinAudit, TextEmotion,
+};
 pub use message::{Message, MessageType};
 pub use send::{DownloadResourceOptions, StreamCardOptions};
 pub use util::{kill_tree, BoxFuture};
-#[allow(deprecated)]
-pub use bot::DingTalkBot;

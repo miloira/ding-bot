@@ -127,7 +127,7 @@ let v = dt.call_tool("contact", "get_current_user_profile", serde_json::Value::N
 ### 与 dws-bot 的 API 差异
 
 - `BotOptions` 去掉 `dws_path` / `long_timeout`，新增 `config_dir`、`subscription_state_file`；`cwd` 是本地文件、图片、下载的根目录（只能访问它里面的相对路径）。`stop()`、`ListenerHandle::stop()` 变成 `async`。
-- `RunResult` 改名 `ApiResult`（保留 `RunResult` 别名），没有 `stdout` / `stderr` / `args`，改为 `tool` / `arguments`。读取类结果不完整时 `ok=false`，已拿到的数据仍在 `data`（`failures` / `stopReason` 说明原因），和 dws 打印结果后非零退出一致。
+- `RunResult` 改名 `ApiResult`，没有 `stdout` / `stderr` / `args`，改为 `tool` / `arguments`。读取类结果不完整时 `ok=false`，已拿到的数据仍在 `data`（`failures` / `stopReason` 说明原因），和 dws 打印结果后非零退出一致。
 - `run(args)` / `write(args)` 换成 `read(product, tool, args)` / `call_tool_write(..)`。
 - dws-bot 的全部方法都已原生实现。dws 的 `--page-token` 历史游标（dws 自己编码的 token）没有照搬；续页请用返回里的 `nextPage.time` / `nextCursor`。
 

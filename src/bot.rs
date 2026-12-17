@@ -263,9 +263,6 @@ pub struct ApiResult {
     pub arguments: Option<Value>,
 }
 
-/// 兼容 dws-bot 的名字。
-pub type RunResult = ApiResult;
-
 impl ApiResult {
     pub fn err(e: &DtError) -> ApiResult {
         ApiResult {
@@ -435,10 +432,6 @@ impl Drop for Inner {
 pub struct DingBot {
     inner: Arc<Inner>,
 }
-
-/// 旧名字，保留兼容。
-#[deprecated(note = "改名为 DingBot")]
-pub type DingTalkBot = DingBot;
 
 impl DingBot {
     /// 使用本机登录态（与 dws 共用）。
@@ -661,11 +654,19 @@ impl DingBot {
     /// 文档、好友、听记、群成员变化、互动卡片回调、应用事件等。事件以 [`BotEvent::Consumed`] 发出，
     /// **不进处理链**，用 [`DingBot::on`] 接收。与 `listen` 共用一条长连接，返回的句柄可单独停止。
     pub fn consume(&self, spec: crate::event_ext::ConsumeSpec) -> ListenerHandle {
-        let kind = spec.label.clone().filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "consume".into());
+        let kind = spec
+            .label
+            .clone()
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or_else(|| "consume".into());
         self.start_listener(ListenSpec::new(&kind), Some(spec))
     }
 
-    fn start_listener(&self, spec: ListenSpec, consume: Option<crate::event_ext::ConsumeSpec>) -> ListenerHandle {
+    fn start_listener(
+        &self,
+        spec: ListenSpec,
+        consume: Option<crate::event_ext::ConsumeSpec>,
+    ) -> ListenerHandle {
         let entry = Arc::new(ListenerEntry {
             id: self.inner.next_listener.fetch_add(1, Ordering::SeqCst),
             spec,
@@ -741,7 +742,11 @@ impl DingBot {
                         .unwrap_or_default()
                         .to_string();
                     // consume 事件不写 in 日志：记录里可能有敏感凭证（会议 sdk_token 等）
-                    self.emit(&BotEvent::Consumed(ConsumedEvent { label: kind, event_type, record }));
+                    self.emit(&BotEvent::Consumed(ConsumedEvent {
+                        label: kind,
+                        event_type,
+                        record,
+                    }));
                 } else {
                     let bot = self.clone();
                     tokio::spawn(async move { bot.dispatch(record, &kind).await });
@@ -1054,7 +1059,9 @@ impl DingBot {
         }
         .await;
         self.write(
-            WriteMeta::new("sendImage").input(image_path).to(to.to_json()),
+            WriteMeta::new("sendImage")
+                .input(image_path)
+                .to(to.to_json()),
             "chat",
             "send_personal_message",
             args,

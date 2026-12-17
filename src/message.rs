@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{DingBot, RunResult, SendOptions, Target};
+use crate::bot::{ApiResult, DingBot, SendOptions, Target};
 
 /// 事件类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -290,11 +290,11 @@ impl Message {
     }
 
     /// 回复到同一会话（普通消息，不引用）。单聊发给对方，群聊发到群。
-    pub async fn reply(&self, text: &str) -> RunResult {
+    pub async fn reply(&self, text: &str) -> ApiResult {
         self.reply_with(text, SendOptions::default()).await
     }
 
-    pub async fn reply_with(&self, text: &str, mut opts: SendOptions) -> RunResult {
+    pub async fn reply_with(&self, text: &str, mut opts: SendOptions) -> ApiResult {
         let to = match self.direct_target() {
             Some(t) => t,
             // 会话类型未知 → 引用回复，会从源消息定位会话
@@ -310,12 +310,12 @@ impl Message {
         r
     }
 
-    pub async fn reply_markdown(&self, markdown: &str) -> RunResult {
+    pub async fn reply_markdown(&self, markdown: &str) -> ApiResult {
         self.reply_markdown_with(markdown, SendOptions::default())
             .await
     }
 
-    pub async fn reply_markdown_with(&self, markdown: &str, mut opts: SendOptions) -> RunResult {
+    pub async fn reply_markdown_with(&self, markdown: &str, mut opts: SendOptions) -> ApiResult {
         let to = self
             .direct_target()
             .unwrap_or_else(|| Target::OpenDingTalkId(self.sid()));
@@ -330,11 +330,11 @@ impl Message {
     }
 
     /// 引用这条消息回复。
-    pub async fn quote(&self, text: &str) -> RunResult {
+    pub async fn quote(&self, text: &str) -> ApiResult {
         self.quote_with(text, SendOptions::default()).await
     }
 
-    pub async fn quote_with(&self, text: &str, mut opts: SendOptions) -> RunResult {
+    pub async fn quote_with(&self, text: &str, mut opts: SendOptions) -> ApiResult {
         if opts.conversation_id.is_none() {
             opts.conversation_id = self.conversation_id.clone().filter(|c| !c.is_empty());
         }
@@ -348,21 +348,21 @@ impl Message {
         r
     }
 
-    pub async fn react(&self, emoji: &str) -> RunResult {
+    pub async fn react(&self, emoji: &str) -> ApiResult {
         self.bot.add_reaction(&self.cid(), &self.mid(), emoji).await
     }
 
-    pub async fn unreact(&self, emoji: &str) -> RunResult {
+    pub async fn unreact(&self, emoji: &str) -> ApiResult {
         self.bot
             .remove_reaction(&self.cid(), &self.mid(), emoji)
             .await
     }
 
-    pub async fn mark_read(&self) -> RunResult {
+    pub async fn mark_read(&self) -> ApiResult {
         self.bot.mark_read(&self.cid(), &self.mid()).await
     }
 
-    pub async fn forward_to(&self, dest_conversation_id: &str) -> RunResult {
+    pub async fn forward_to(&self, dest_conversation_id: &str) -> ApiResult {
         self.bot
             .forward(&self.mid(), &self.cid(), dest_conversation_id)
             .await
