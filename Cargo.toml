@@ -3,7 +3,7 @@ name = "dingtalk-bot"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
-description = "把自己的钉钉号变成自动回复机器人：原生移植钉钉 Workspace CLI（dws）的登录、MCP 调用与个人事件流，不依赖 dws.exe"
+description = "以本人钉钉身份收发消息、操作钉钉各产品的 Rust 框架：原生移植钉钉 Workspace CLI（dws），不依赖 dws.exe"
 license = "MIT"
 
 [lib]
