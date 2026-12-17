@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::aitable_base::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::aitable_base::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
@@ -29,7 +29,7 @@ impl ToolCaller for Mock {
 
 fn tmpdir() -> PathBuf {
     let d = std::env::temp_dir().join(format!(
-        "ding-bot-aitable-base-{}",
+        "dingtalk-bot-aitable-base-{}",
         uuid::Uuid::new_v4().simple()
     ));
     std::fs::create_dir_all(&d).unwrap();

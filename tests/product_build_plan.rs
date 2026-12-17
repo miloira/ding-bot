@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::aitable_base::AitableBuildPlanOptions;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::aitable_base::AitableBuildPlanOptions;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
@@ -25,7 +25,7 @@ impl ToolCaller for Mock {
 }
 
 fn workdir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("ding-bot-build-plan-{}", uuid::Uuid::new_v4().simple()));
+    let d = std::env::temp_dir().join(format!("dingtalk-bot-build-plan-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -123,7 +123,7 @@ async fn full_run_binds_refs_and_verifies_every_step() {
     assert!(!dir.join("cp.json.lock").exists(), "结束后释放锁");
 
     // 检查点能被离线报告读取
-    let rep = b.aitable_task_report(ding_bot::products::aitable_base::AitableTaskReportOptions { checkpoint: "cp.json".into(), ..Default::default() }).await;
+    let rep = b.aitable_task_report(dingtalk_bot::products::aitable_base::AitableTaskReportOptions { checkpoint: "cp.json".into(), ..Default::default() }).await;
     assert!(rep.ok, "{:?}", rep.error);
     assert_eq!(rep.data.unwrap()["kind"], "build_plan");
 

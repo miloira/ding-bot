@@ -1542,7 +1542,7 @@ fn as_vo(v: Option<&Value>, flag: &str) -> DtResult<Obj> {
     }
 }
 
-/// 去掉 ding-bot MCP 层加的 `tool: ` 前缀，还原服务端原始失败原因。
+/// 去掉 dingtalk-bot MCP 层加的 `tool: ` 前缀，还原服务端原始失败原因。
 fn strip_tool_prefix(tool: &str, msg: &str) -> String {
     msg.strip_prefix(&format!("{tool}: "))
         .unwrap_or(msg)

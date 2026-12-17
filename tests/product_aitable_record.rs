@@ -2,9 +2,9 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::aitable_record::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::aitable_record::*;
+use dingtalk_bot::*;
 use serde_json::{json, Map, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -170,7 +170,7 @@ impl ToolCaller for Fake {
 
 fn tmpdir() -> PathBuf {
     let d = std::env::temp_dir().join(format!(
-        "ding-bot-aitable-{}",
+        "dingtalk-bot-aitable-{}",
         uuid::Uuid::new_v4().simple()
     ));
     std::fs::create_dir_all(&d).unwrap();

@@ -1,10 +1,10 @@
-# ding-bot
+# dingtalk-bot
 
 以你本人的钉钉身份收发消息、操作钉钉各产品的 Rust 框架（库）。**消息以你本人身份发出**，对方看到的是你，不是机器人。自动回复、规则、限流等由你在代码里用中间件和路由组合。
 
-和 [dws-bot](../dws-bot) 的区别：dws-bot 通过子进程调用 `dws.exe`；ding-bot 把钉钉官方 Workspace CLI（[dingtalk-workspace-cli](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli)）里用到的那部分 Go 代码**直接移植成了 Rust**，运行时不需要 dws.exe，也不需要 Node.js。
+和 [dws-bot](../dws-bot) 的区别：dws-bot 通过子进程调用 `dws.exe`；dingtalk-bot 把钉钉官方 Workspace CLI（[dingtalk-workspace-cli](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli)）里用到的那部分 Go 代码**直接移植成了 Rust**，运行时不需要 dws.exe，也不需要 Node.js。
 
-| 能力 | 移植自 dws 源码 | ding-bot 模块 |
+| 能力 | 移植自 dws 源码 | dingtalk-bot 模块 |
 |---|---|---|
 | 登录（浏览器授权 / 设备码） | `internal/auth/oauth_provider.go`、`device_flow.go` | `dingtalk::login` |
 | 登录态读写、自动刷新 | `internal/auth/token.go`、`profiles.go`、`filelock.go`、`internal/keychain/keychain_windows.go` | `dingtalk::auth`、`dingtalk::keychain` |
@@ -25,11 +25,11 @@
 ```bat
 cargo build --release
 :: 浏览器授权（默认）
-target\release\ding-bot.exe login
+target\release\dingtalk-bot.exe login
 :: 没有浏览器的环境用设备码
-target\release\ding-bot.exe login --device
+target\release\dingtalk-bot.exe login --device
 :: 查看登录态
-target\release\ding-bot.exe status
+target\release\dingtalk-bot.exe status
 ```
 
 登录态和 dws **完全共用**：
@@ -38,7 +38,7 @@ target\release\ding-bot.exe status
 - 元数据：`%USERPROFILE%\.dws\profiles.json`、`token.json`（或 `%DWS_CONFIG_DIR%`）
 - 刷新时持有 `%USERPROFILE%\.dws\.data.lock`，和 dws 互斥
 
-所以已经 `dws auth login` 过的话不用再登录；ding-bot 刷新 token 后 dws 也能继续用（刷新会轮换 refresh token，两边写的是同一处）。
+所以已经 `dws auth login` 过的话不用再登录；dingtalk-bot 刷新 token 后 dws 也能继续用（刷新会轮换 refresh token，两边写的是同一处）。
 
 组织需要允许钉钉 CLI 访问，否则登录会报“当前组织未开放钉钉 CLI 访问”，需要管理员在开放平台开启。
 
@@ -68,8 +68,8 @@ target\release\ding-bot.exe status
 ## 作为库使用
 
 ```rust
-use ding_bot::guards::{self, RateLimit};
-use ding_bot::{BotOptions, DingTalkBot, ListenSpec};
+use dingtalk_bot::guards::{self, RateLimit};
+use dingtalk_bot::{BotOptions, DingTalkBot, ListenSpec};
 use regex::Regex;
 
 let bot = DingTalkBot::new(BotOptions { dry_run: true, log_dir: Some("logs".into()), ..Default::default() });
@@ -90,7 +90,7 @@ bot.stop().await;                            // 取消订阅
 只想用底层能力（不要 bot 框架）：
 
 ```rust
-let dt = ding_bot::DingTalk::new(None, None, std::time::Duration::from_secs(30));
+let dt = dingtalk_bot::DingTalk::new(None, None, std::time::Duration::from_secs(30));
 let me = dt.whoami().await?;
 let v = dt.call_tool("contact", "get_current_user_profile", serde_json::Value::Null).await?;
 ```
@@ -148,10 +148,10 @@ cargo test
 
 | 现象 | 处理 |
 |---|---|
-| 启动报「未登录」 | `ding-bot login` |
+| 启动报「未登录」 | `dingtalk-bot login` |
 | 登录报「组织未开放钉钉 CLI 访问」 | 组织管理员在钉钉开放平台开启 CLI 访问 |
 | 报「已有实例在运行」 | 另一个实例持有 `BotOptions::lock_file`；确认进程已退出后再启动 |
-| 收不到事件 | 用 `bot.on` 看 `BotEvent::Listener` 的 `stream` 是否 `ready`；`ding-bot status` 确认组织是你要的那个 |
+| 收不到事件 | 用 `bot.on` 看 `BotEvent::Listener` 的 `stream` 是否 `ready`；`dingtalk-bot status` 确认组织是你要的那个 |
 | 发送失败 | 看 `ApiResult.error`，或日志 `dir=fail` 的 error；先用 `BotOptions::dry_run` 看 `arguments` |
 | 和 dws 同时监听 | 两边各有自己的订阅，可以并存；但不要两个程序都自动回复同一批消息 |
 

@@ -1,4 +1,4 @@
-//! # ding-bot
+//! # dingtalk-bot
 //!
 //! 把自己的钉钉号变成自动回复机器人。消息以你本人身份发出。
 //!
@@ -6,7 +6,7 @@
 //! 源码的原生 Rust 移植（见 [`dingtalk`]），运行时不需要 dws.exe 或 Node.js；登录态与 dws 共用。
 //!
 //! ```no_run
-//! use ding_bot::{guards, BotOptions, DingTalkBot, ListenSpec};
+//! use dingtalk_bot::{guards, BotOptions, DingTalkBot, ListenSpec};
 //! use regex::Regex;
 //!
 //! # async fn demo() -> anyhow::Result<()> {

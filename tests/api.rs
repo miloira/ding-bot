@@ -2,8 +2,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::{
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::{
     BotOptions, ChatMembersOptions, DingTalkBot, MyGroupsOptions, Target, ToolCaller,
     UnreadChatsOptions,
 };
@@ -158,19 +158,19 @@ async fn bot_and_webhook_dry_run() {
     let r = b
         .send_as_bot(
             "robot1",
-            &ding_bot::BotTarget {
+            &dingtalk_bot::BotTarget {
                 groups: vec!["cid1".into(), "cid2".into()],
                 ..Default::default()
             },
-            ding_bot::BotContent::Markdown("周报\n内容".into()),
+            dingtalk_bot::BotContent::Markdown("周报\n内容".into()),
         )
         .await;
     assert!(r.ok && r.dry_run);
     let w = b
         .send_webhook(
             "tok",
-            ding_bot::WebhookContent::Text("hi".into()),
-            ding_bot::WebhookOptions {
+            dingtalk_bot::WebhookContent::Text("hi".into()),
+            dingtalk_bot::WebhookOptions {
                 at_all: true,
                 ..Default::default()
             },

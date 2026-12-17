@@ -201,7 +201,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ding-bot"
+name = "dingtalk-bot"
 version = "0.1.0"
 dependencies = [
  "anyhow",

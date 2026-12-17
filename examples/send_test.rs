@@ -9,8 +9,8 @@
 
 use std::path::Path;
 
-use ding_bot::dingtalk::files;
-use ding_bot::{ApiResult, BotEvent, BotOptions, DingTalkBot, SendOptions, Target};
+use dingtalk_bot::dingtalk::files;
+use dingtalk_bot::{ApiResult, BotEvent, BotOptions, DingTalkBot, SendOptions, Target};
 
 const TEST_DIR: &str = "target/send_test";
 
@@ -40,7 +40,7 @@ fn make_test_image(path: &Path) -> anyhow::Result<()> {
 
 fn make_test_file(path: &Path, tag: &str) -> anyhow::Result<()> {
     let body = format!(
-        "ding-bot 文件发送测试\n标记: {tag}\n时间: {}\n",
+        "dingtalk-bot 文件发送测试\n标记: {tag}\n时间: {}\n",
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
     );
     std::fs::write(path, body)?;
@@ -98,7 +98,7 @@ async fn main() -> anyhow::Result<()> {
     let r = bot
         .send_text(
             &to_self,
-            &format!("ding-bot 文本发送测试 {tag}"),
+            &format!("dingtalk-bot 文本发送测试 {tag}"),
             SendOptions { wait_delivery: true, ..Default::default() },
         )
         .await;
@@ -116,7 +116,7 @@ async fn main() -> anyhow::Result<()> {
         let abs = files::safe_input_path(&bot.options().cwd, &image_path)?;
         let img = files::prepare_image(&abs)?;
         if dry_run {
-            return Ok::<_, ding_bot::DtError>("<dry-run media id>".to_string());
+            return Ok::<_, dingtalk_bot::DtError>("<dry-run media id>".to_string());
         }
         files::upload_chat_image(bot.caller(), &img).await
     }

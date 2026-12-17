@@ -8,10 +8,10 @@
 
 use std::time::Duration;
 
-use ding_bot::{BotEvent, BotOptions, DingTalkBot, GetMessagesOptions, SendOptions, Target};
+use dingtalk_bot::{BotEvent, BotOptions, DingTalkBot, GetMessagesOptions, SendOptions, Target};
 use serde_json::Value;
 
-fn show(title: &str, r: &ding_bot::ApiResult) {
+fn show(title: &str, r: &dingtalk_bot::ApiResult) {
     println!("\n== {title}: ok={} tool={:?}", r.ok, r.tool);
     if let Some(e) = &r.error {
         println!("   error: {e} code={:?}", r.error_code);
@@ -58,7 +58,7 @@ async fn main() -> anyhow::Result<()> {
     let mid = match std::env::args().nth(1) {
         Some(id) => id,
         None => {
-            let marker = format!("ding-bot 引用测试 {}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+            let marker = format!("dingtalk-bot 引用测试 {}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
             let r = bot
                 .send_text(&to_self, &marker, SendOptions { wait_delivery: true, ..Default::default() })
                 .await;
@@ -93,7 +93,7 @@ async fn main() -> anyhow::Result<()> {
     println!("\n要引用的消息 ID: {mid}");
 
     let q = bot
-        .reply(&mid, "这是 ding-bot 对上一条的引用回复", SendOptions { wait_delivery: true, ..Default::default() })
+        .reply(&mid, "这是 dingtalk-bot 对上一条的引用回复", SendOptions { wait_delivery: true, ..Default::default() })
         .await;
     show("3. 引用回复 reply()", &q);
     println!("\n{}", if q.ok { "引用回复成功，去钉钉“我自己”的会话里看一下。" } else { "引用回复失败，见上面的 error。" });

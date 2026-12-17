@@ -1,9 +1,9 @@
 //! `aitable` 仪表盘 / 图表 / 数据源 / 应用模式部分移植的离线测试：假 ToolCaller，不访问钉钉。
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::aitable_dash::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::aitable_dash::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;

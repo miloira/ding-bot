@@ -4,7 +4,7 @@ use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
-    /// 没有登录态，需要 `ding-bot login`（或 `dws auth login`）。
+    /// 没有登录态，需要 `dingtalk-bot login`（或 `dws auth login`）。
     NotLoggedIn,
     /// 登录态失效 / 无权限（HTTP 401/403、token 校验失败、刷新被拒）。
     Auth,

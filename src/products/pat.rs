@@ -10,7 +10,7 @@
 //! - `pat +authorize` 在 dws 里是 unavailable 的路由占位（只返回“请使用 pat chmod”的校验错误），没有移植。
 //!
 //! 与 dws 的差异：dws 在调用 PAT 工具时会临时设置 `DINGTALK_DWS_AGENTCODE` / `DINGTALK_SESSION_ID` /
-//! `DWS_SESSION_ID` 环境变量，让网关请求头带上身份；ding-bot 的 MCP 客户端不读这些环境变量（也不应在进程里
+//! `DWS_SESSION_ID` 环境变量，让网关请求头带上身份；dingtalk-bot 的 MCP 客户端不读这些环境变量（也不应在进程里
 //! 改全局环境），所以 agentCode / sessionId 只通过工具参数传递。
 use std::path::{Path, PathBuf};
 

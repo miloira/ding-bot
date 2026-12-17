@@ -14,7 +14,7 @@
 //! dws 对删除类命令要求 `--yes` 的交互确认没有移植（调用即视为已确认）。
 //!
 //! 本地文件：`@文件路径`（CSV、JSON 配置、图表 / 透视表配置等）和上传文件都相对 [`crate::BotOptions::cwd`]，
-//! 且不能越出该目录；dws 里用 `-` 表示从 stdin 读取，ding-bot 不支持（返回参数错误）。
+//! 且不能越出该目录；dws 里用 `-` 表示从 stdin 读取，dingtalk-bot 不支持（返回参数错误）。
 use serde_json::{json, Map, Value};
 
 use crate::bot::{ApiResult, DingTalkBot, WriteMeta};

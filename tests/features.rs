@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -28,7 +28,7 @@ impl ToolCaller for Mock {
 }
 
 fn tmpdir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("ding-bot-feat-{}", uuid::Uuid::new_v4().simple()));
+    let d = std::env::temp_dir().join(format!("dingtalk-bot-feat-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }

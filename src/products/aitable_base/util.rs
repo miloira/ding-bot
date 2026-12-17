@@ -207,7 +207,7 @@ pub(super) async fn rd(
 }
 
 /// 历史 `aitable-helper` 路由：先走 helper，若报“工具不存在”再走统一服务 `aitable`
-/// （dws 由能力发现在两者之间选路；ding-bot 没有 tools/list，用未找到工具的错误回退，未执行写入）。
+/// （dws 由能力发现在两者之间选路；dingtalk-bot 没有 tools/list，用未找到工具的错误回退，未执行写入）。
 pub(super) async fn rd_helper(
     bot: &DingTalkBot,
     tool: &str,

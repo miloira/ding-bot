@@ -1,9 +1,9 @@
 //! `contact` 产品移植的离线测试：假 ToolCaller，断言实际发出的 product / tool / 参数与投影。
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::contact::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::contact::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;

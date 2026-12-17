@@ -2,9 +2,9 @@
 use std::sync::{Arc, Mutex};
 
 use chrono::{FixedOffset, Utc};
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::calendar_smart::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::calendar_smart::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;

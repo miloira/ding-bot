@@ -2,10 +2,10 @@
 //! 假 ToolCaller，断言发出的工具、参数、串联顺序和投影。
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::minutes::{MinutesTranscriptOptions, ReplacePair};
-use ding_bot::products::todo::TodoRelatedOptions;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::minutes::{MinutesTranscriptOptions, ReplacePair};
+use dingtalk_bot::products::todo::TodoRelatedOptions;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;

@@ -250,7 +250,7 @@ async fn wait_callback(listener: tokio::net::TcpListener) -> DtResult<String> {
                 .map(|(_, v)| v.to_string())
         });
         let (status, body) = match (&code, is_cb) {
-            (Some(_), true) => ("200 OK", "<h3>ding-bot 登录成功，可以关闭这个页面。</h3>"),
+            (Some(_), true) => ("200 OK", "<h3>dingtalk-bot 登录成功，可以关闭这个页面。</h3>"),
             (None, true) => (
                 "400 Bad Request",
                 "<h3>授权失败：回调里没有 authCode。</h3>",

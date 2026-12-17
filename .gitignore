@@ -23,7 +23,7 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# ding-bot runtime files
+# dingtalk-bot runtime files
 logs/
 .bot.lock
 .bot.subscriptions.json

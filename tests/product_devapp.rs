@@ -1,10 +1,10 @@
 //! `devapp` 产品移植的离线测试（快捷命令 + `dev app` 原子命令）：假 ToolCaller，不访问钉钉。
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::devapp::app::*;
-use ding_bot::products::devapp::shortcuts::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::devapp::app::*;
+use dingtalk_bot::products::devapp::shortcuts::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
@@ -637,9 +637,9 @@ async fn atomic_delete_requires_matching_confirm_name() {
 
 mod dev_subcommands {
     use super::*;
-    use ding_bot::products::devapp::event::*;
-    use ding_bot::products::devapp::liteapp::*;
-    use ding_bot::products::devapp::mcp::*;
+    use dingtalk_bot::products::devapp::event::*;
+    use dingtalk_bot::products::devapp::liteapp::*;
+    use dingtalk_bot::products::devapp::mcp::*;
 
     fn bot_in(dir: &std::path::Path, dry_run: bool) -> (DingTalkBot, Calls) {
         let calls: Calls = Default::default();

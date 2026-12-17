@@ -1,9 +1,9 @@
 //! `sheet` 产品（在线电子表格）移植的离线测试：假 ToolCaller，断言实际发出的 product / tool / 参数，不访问钉钉。
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::sheet::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::sheet::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
@@ -26,7 +26,7 @@ impl ToolCaller for Mock {
 }
 
 fn cwd(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("ding-bot-sheet-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("dingtalk-bot-sheet-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

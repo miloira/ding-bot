@@ -15,7 +15,7 @@
 //! 与 dws 的差异：
 //! - 计划和检查点路径都限制在 [`BotOptions::cwd`](crate::BotOptions::cwd) 内。
 //! - 检查点锁用 `<检查点>.lock` 文件记录进程号（进程退出后可接管），dws 用操作系统文件锁。
-//! - ding-bot 的错误不带“是否已发出”的标记：写入返回参数校验或鉴权错误时视为未发出（dws 的
+//! - dingtalk-bot 的错误不带“是否已发出”的标记：写入返回参数校验或鉴权错误时视为未发出（dws 的
 //!   pre-dispatch refusal），其余错误都按“结果未知”处理；dws 从结构化错误详情里恢复仪表盘 / 图表候选 ID
 //!   的逻辑没有移植。
 use std::collections::{HashMap, HashSet};

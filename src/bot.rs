@@ -525,7 +525,7 @@ impl DingTalkBot {
         }
         let me = match dt.whoami().await {
             Ok(me) => me,
-            Err(e) => bail!("未登录或登录已失效，先执行 ding-bot login（{e}）"),
+            Err(e) => bail!("未登录或登录已失效，先执行 dingtalk-bot login（{e}）"),
         };
         let nz = |s: &str| (!s.is_empty()).then(|| s.to_string());
         let user = UserInfo {
@@ -780,7 +780,7 @@ impl DingTalkBot {
                 self.emit_error(format!("[stream] {reason}"));
                 if n > self.inner.opts.max_restarts && !self.inner.stopping.load(Ordering::SeqCst) {
                     self.emit_error(format!(
-                        "[stream] 连续失败 {n} 次，停止监听；用 ding-bot status 检查登录态"
+                        "[stream] 连续失败 {n} 次，停止监听；用 dingtalk-bot status 检查登录态"
                     ));
                     hub.shutdown().await;
                     self.status("stream", "exit", Some(reason), vec![]);

@@ -1,18 +1,18 @@
-//! ding-bot 账号工具：登录、查看登录态、退出登录（登录态与 dws 共用）。
+//! dingtalk-bot 账号工具：登录、查看登录态、退出登录（登录态与 dws 共用）。
 //!
-//! 收发消息、自动回复等功能都在库里（`ding_bot::DingTalkBot`），用法见 `examples/`。
+//! 收发消息、自动回复等功能都在库里（`dingtalk_bot::DingTalkBot`），用法见 `examples/`。
 //!
 //! 用法：
-//!   ding-bot login  [--device] [--intl] [--no-browser] [--config-dir <目录>]
-//!   ding-bot status [--profile <corpId[:userId]>] [--config-dir <目录>]
-//!   ding-bot logout [--profile <corpId[:userId]>] [--config-dir <目录>]
+//!   dingtalk-bot login  [--device] [--intl] [--no-browser] [--config-dir <目录>]
+//!   dingtalk-bot status [--profile <corpId[:userId]>] [--config-dir <目录>]
+//!   dingtalk-bot logout [--profile <corpId[:userId]>] [--config-dir <目录>]
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use serde_json::json;
 
-use ding_bot::dingtalk::{auth, config as dtconfig, login};
+use dingtalk_bot::dingtalk::{auth, config as dtconfig, login};
 
 enum Cmd {
     Login,
@@ -30,9 +30,9 @@ struct Args {
 }
 
 const USAGE: &str = "用法:
-  ding-bot login  [--device] [--intl] [--no-browser] [--config-dir <目录>]
-  ding-bot status [--profile <corpId[:userId]>] [--config-dir <目录>]
-  ding-bot logout [--profile <corpId[:userId]>] [--config-dir <目录>]
+  dingtalk-bot login  [--device] [--intl] [--no-browser] [--config-dir <目录>]
+  dingtalk-bot status [--profile <corpId[:userId]>] [--config-dir <目录>]
+  dingtalk-bot logout [--profile <corpId[:userId]>] [--config-dir <目录>]
 
   --device      用设备码登录（没有浏览器的环境）
   --intl        国际版钉钉
@@ -125,7 +125,7 @@ async fn cmd_status(cfg: &Path, profile: Option<String>) -> Result<()> {
             Err(e) => (false, false, Some(e.to_string())),
         }
     } else {
-        (false, false, Some("登录已过期，请重新执行 ding-bot login".to_string()))
+        (false, false, Some("登录已过期，请重新执行 dingtalk-bot login".to_string()))
     };
     let t = session.load().await.map(|l| l.token).unwrap_or(loaded.token);
     let out = json!({

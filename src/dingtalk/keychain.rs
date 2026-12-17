@@ -5,9 +5,9 @@
 //! - 值名 = base64url_nopad(account)
 //! - 值 = REG_SZ，内容为 base64std(CryptProtectData(明文, entropy = "dws-cli\0" + account))
 //!
-//! 与 dws 读写同一处，所以 dws 登录后 ding-bot 能直接用，ding-bot 刷新后 dws 也能继续用。
+//! 与 dws 读写同一处，所以 dws 登录后 dingtalk-bot 能直接用，dingtalk-bot 刷新后 dws 也能继续用。
 //!
-//! 非 Windows 平台没有 DPAPI：退化为 `<configDir>/ding-bot-keychain/` 下的明文文件（仅供开发调试）。
+//! 非 Windows 平台没有 DPAPI：退化为 `<configDir>/dingtalk-bot-keychain/` 下的明文文件（仅供开发调试）。
 
 use std::path::{Path, PathBuf};
 

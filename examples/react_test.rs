@@ -7,10 +7,10 @@
 
 use std::time::Duration;
 
-use ding_bot::{BotEvent, BotOptions, DingTalkBot, MgetOptions, SendOptions, Target};
+use dingtalk_bot::{BotEvent, BotOptions, DingTalkBot, MgetOptions, SendOptions, Target};
 use serde_json::Value;
 
-fn show(title: &str, r: &ding_bot::ApiResult) {
+fn show(title: &str, r: &dingtalk_bot::ApiResult) {
     println!("\n== {title}: ok={} tool={:?}", r.ok, r.tool);
     if let Some(e) = &r.error {
         println!("   error: {e} code={:?}", r.error_code);
@@ -53,7 +53,7 @@ async fn main() -> anyhow::Result<()> {
     let mid = match std::env::args().nth(1) {
         Some(id) => id,
         None => {
-            let marker = format!("ding-bot 表情测试 {}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+            let marker = format!("dingtalk-bot 表情测试 {}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
             let r = bot
                 .send_text(&Target::OpenDingTalkId(me), &marker, SendOptions { wait_delivery: true, ..Default::default() })
                 .await;

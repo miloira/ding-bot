@@ -1575,7 +1575,7 @@ mod tests {
 
     fn tmpdir() -> PathBuf {
         let d =
-            std::env::temp_dir().join(format!("ding-bot-files-{}", uuid::Uuid::new_v4().simple()));
+            std::env::temp_dir().join(format!("dingtalk-bot-files-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

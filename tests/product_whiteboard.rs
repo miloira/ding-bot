@@ -1,9 +1,9 @@
 //! `whiteboard` 产品移植的离线测试：假 ToolCaller，不访问钉钉。
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::whiteboard::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::whiteboard::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
@@ -917,7 +917,7 @@ async fn render_writes_svg_in_cwd() {
 
 #[test]
 fn insert_image_display_size_rules() {
-    use ding_bot::products::whiteboard::insert_image::{
+    use dingtalk_bot::products::whiteboard::insert_image::{
         image_display_size, non_default_exif_orientation,
     };
     assert_eq!(

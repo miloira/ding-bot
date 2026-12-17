@@ -1,9 +1,9 @@
 //! `pat` 产品（行为授权）移植的离线测试：假 ToolCaller，不访问钉钉；浏览器策略写到临时目录。
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::products::pat::*;
-use ding_bot::*;
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::products::pat::*;
+use dingtalk_bot::*;
 use serde_json::{json, Value};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
@@ -47,7 +47,7 @@ fn bot(
 }
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("ding-bot-pat-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("dingtalk-bot-pat-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

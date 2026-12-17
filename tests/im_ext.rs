@@ -2,8 +2,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::{
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::{
     AppEventSend, BotOptions, ChatSearchOptions, ConsumeSpec, DingTalkBot, EditMessageOptions,
     JoinAudit, RuleOptions, SendOptions, TextEmotion, ToolCaller,
 };
@@ -201,7 +201,7 @@ async fn consume_without_login_reports_exit() {
     let states = Arc::new(Mutex::new(Vec::new()));
     let s2 = states.clone();
     b.on(move |ev| {
-        if let ding_bot::BotEvent::Listener(l) = ev {
+        if let dingtalk_bot::BotEvent::Listener(l) = ev {
             s2.lock().unwrap().push((l.kind.clone(), l.state));
         }
     });

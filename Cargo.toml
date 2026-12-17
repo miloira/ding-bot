@@ -1,5 +1,5 @@
 [package]
-name = "ding-bot"
+name = "dingtalk-bot"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
@@ -7,11 +7,11 @@ description = "把自己的钉钉号变成自动回复机器人：原生移植�
 license = "MIT"
 
 [lib]
-name = "ding_bot"
+name = "dingtalk_bot"
 path = "src/lib.rs"
 
 [[bin]]
-name = "ding-bot"
+name = "dingtalk-bot"
 path = "src/main.rs"
 
 [dependencies]

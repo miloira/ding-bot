@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use ding_bot::{
+use dingtalk_bot::{
     ApiResult, BotEvent, BotOptions, ChatListMineOptions, ChatSearchOptions, ConsumeSpec,
     DingTalkBot, GetMessagesOptions, Target,
 };

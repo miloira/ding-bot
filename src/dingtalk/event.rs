@@ -495,7 +495,7 @@ impl Identity {
     }
 }
 
-/// 订阅幂等键。在 dws 的算法里额外混入 `ding-bot`，避免和本机 dws 的同名订阅撞在一起
+/// 订阅幂等键。在 dws 的算法里额外混入 `dingtalk-bot`，避免和本机 dws 的同名订阅撞在一起
 /// （否则退出时取消订阅会把 dws 的也取消掉）。
 pub fn idempotency_key(ident: &Identity, item: &PlanItem, filter: Option<&Value>) -> String {
     let rule = serde_json::to_string(&item.rule_param).unwrap();

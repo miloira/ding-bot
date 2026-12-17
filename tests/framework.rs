@@ -4,9 +4,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use ding_bot::dingtalk::{DtError, ToolFuture};
-use ding_bot::guards::{self, RateLimit};
-use ding_bot::{BotEvent, BotOptions, DingTalkBot, SendOptions, Target, ToolCaller};
+use dingtalk_bot::dingtalk::{DtError, ToolFuture};
+use dingtalk_bot::guards::{self, RateLimit};
+use dingtalk_bot::{BotEvent, BotOptions, DingTalkBot, SendOptions, Target, ToolCaller};
 use regex::Regex;
 use serde_json::{json, Value};
 

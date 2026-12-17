@@ -4,10 +4,10 @@
 //!   cargo run --example quickstart                 真发
 //!   cargo run --example quickstart -- --include-self 自己发的消息也处理（会对它们按规则回复）
 //!
-//! 注意：不要和 ding-bot 主程序同时跑（共用 .bot.lock），两个实例会对同一条消息各回一次。
+//! 注意：不要和 dingtalk-bot 主程序同时跑（共用 .bot.lock），两个实例会对同一条消息各回一次。
 
-use ding_bot::guards::{self, RateLimit};
-use ding_bot::{BotEvent, BotOptions, DingTalkBot, ListenSpec};
+use dingtalk_bot::guards::{self, RateLimit};
+use dingtalk_bot::{BotEvent, BotOptions, DingTalkBot, ListenSpec};
 use regex::Regex;
 use serde_json::Value;
 

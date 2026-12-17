@@ -570,7 +570,7 @@ pub fn load_token(cfg: &Path, selector: Option<&str>) -> DtResult<LoadedToken> {
     let Some(profile) = profile else {
         if pf.version() >= PROFILES_VERSION {
             return Err(DtError::not_logged_in(
-                "未登录：先执行 ding-bot login（或 dws auth login）",
+                "未登录：先执行 dingtalk-bot login（或 dws auth login）",
             ));
         }
         return match read_slot(cfg, keychain::ACCOUNT_GLOBAL)? {
@@ -580,7 +580,7 @@ pub fn load_token(cfg: &Path, selector: Option<&str>) -> DtResult<LoadedToken> {
                 manual: false,
             }),
             None => Err(DtError::not_logged_in(
-                "未登录：先执行 ding-bot login（或 dws auth login）",
+                "未登录：先执行 dingtalk-bot login（或 dws auth login）",
             )),
         };
     };
@@ -609,7 +609,7 @@ pub fn load_token(cfg: &Path, selector: Option<&str>) -> DtResult<LoadedToken> {
             manual: false,
         }),
         None => Err(DtError::not_logged_in(format!(
-            "profile {} 的登录态不存在，先执行 ding-bot login（或 dws auth login）",
+            "profile {} 的登录态不存在，先执行 dingtalk-bot login（或 dws auth login）",
             profile.selector()
         ))),
     }
@@ -877,7 +877,7 @@ pub async fn refresh_token_mcp(
 ) -> DtResult<TokenData> {
     if !t.source.is_empty() && t.source != "mcp" {
         return Err(DtError::auth(format!(
-            "这个登录态使用自建应用（source={}），ding-bot 不保存 AppSecret，无法刷新；请用 dws 刷新或 ding-bot login 重新登录",
+            "这个登录态使用自建应用（source={}），dingtalk-bot 不保存 AppSecret，无法刷新；请用 dws 刷新或 dingtalk-bot login 重新登录",
             t.source
         )));
     }
@@ -911,7 +911,7 @@ pub async fn refresh_token_mcp(
 /// 当前登录用户的 access token 提供者。
 ///
 /// - 内存缓存有效 token；临近过期时持 `.data.lock` 重新读一次（dws 可能已经刷新过），仍过期才刷新。
-/// - 刷新结果按 dws 的格式写回，dws 和 ding-bot 可以同时使用同一个登录态。
+/// - 刷新结果按 dws 的格式写回，dws 和 dingtalk-bot 可以同时使用同一个登录态。
 pub struct Session {
     cfg: PathBuf,
     selector: Option<String>,
@@ -991,7 +991,7 @@ impl Session {
         }
         if !loaded.token.refresh_valid() {
             return Err(DtError::auth(
-                "登录已过期（refresh token 失效），请重新执行 ding-bot login",
+                "登录已过期（refresh token 失效），请重新执行 dingtalk-bot login",
             ));
         }
         let mut result = refresh_token_mcp(&self.http, &self.cfg, &loaded.token).await;
